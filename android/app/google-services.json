@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "260574949064",
+    "project_id": "ssc-door-openclose",
+    "storage_bucket": "ssc-door-openclose.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:260574949064:android:082e85417e449d43eabffd",
+        "android_client_info": {
+          "package_name": "com.example.ssc_door_openclose"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyASWWhizVlTD2-sLom8RCnFbfJLhBJcncc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
