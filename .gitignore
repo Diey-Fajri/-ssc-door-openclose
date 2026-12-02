@@ -53,3 +53,4 @@ app.*.map.json
 **/*adminsdk*.json
 **/google_application_credentials*.json
 **/firebase-adminsdk*.json
+node_modules

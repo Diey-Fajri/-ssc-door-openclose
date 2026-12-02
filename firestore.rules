@@ -1,0 +1,255 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profileExists() {
+      return signedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isActiveProfile() {
+      return profileExists() && profile().data.active == true;
+    }
+
+    function isAuthorizedUser() {
+      return isActiveProfile();
+    }
+
+    function validProfileIdentity() {
+      return isAuthorizedUser()
+          && profile().data.name is string
+          && profile().data.badge is string;
+    }
+
+    function isAdmin() {
+      return isActiveProfile()
+          && request.auth.uid == '1g9B2LlXKuWwrvQggXg8IBW6qCD3';
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid && isActiveProfile();
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /doors/{doorId} {
+      allow get: if isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow delete: if false;
+
+      allow create: if isAdmin()
+          && request.resource.data.keys().hasAll([
+            'qr_id', 'door_id', 'location', 'zone', 'location_type',
+            'level', 'door_group', 'status', 'active', 'imported_at',
+            'last_admin_audit_id'
+          ])
+          && request.resource.data.qr_id is string
+          && request.resource.data.door_id is string
+          && request.resource.data.location is string
+          && request.resource.data.zone is string
+          && request.resource.data.location_type in ['mall', 'hyper']
+          && request.resource.data.level is string
+          && request.resource.data.door_group is string
+          && request.resource.data.status == 'closed'
+          && request.resource.data.active is bool
+          && request.resource.data.last_admin_audit_id is string
+          && !exists(/databases/$(database)/documents/door_qr_index/$(request.resource.data.qr_id));
+
+      allow update: if
+          (validProfileIdentity() && validDoorUpdate(doorId))
+          ||
+          (isAdmin() && validAdminDoorUpdate(doorId));
+
+      function validAdminDoorUpdate(doorId) {
+        let auditId = request.resource.data.last_admin_audit_id;
+        let auditAfter = getAfter(
+          /databases/$(database)/documents/door_admin_audit/$(auditId)
+        );
+
+        return
+          request.resource.data.status == resource.data.status
+          && request.resource.data.last_history_id == resource.data.last_history_id
+          && request.resource.data.imported_at == resource.data.imported_at
+          && request.resource.data.qr_id is string
+          && request.resource.data.door_id is string
+          && request.resource.data.location is string
+          && request.resource.data.zone is string
+          && request.resource.data.location_type in ['mall', 'hyper']
+          && request.resource.data.level is string
+          && request.resource.data.door_group is string
+          && request.resource.data.active is bool
+          && auditId is string
+          && auditAfter.data.admin_uid == request.auth.uid
+          && auditAfter.data.action == 'update_door'
+          && auditAfter.data.door_id == doorId
+          && auditAfter.data.qr_id == request.resource.data.qr_id;
+      }
+
+      function validDoorUpdate(doorId) {
+        let historyId = request.resource.data.last_history_id;
+        let historyAfter = getAfter(
+          /databases/$(database)/documents/door_history/$(historyId)
+        );
+        let validTransition =
+            (resource.data.status == 'closed'
+                && request.resource.data.status == 'opened')
+            ||
+            (resource.data.status == 'opened'
+                && request.resource.data.status == 'closed');
+
+        return
+          resource.data.qr_id is string
+          && resource.data.qr_id == doorId
+          && request.resource.data.qr_id == resource.data.qr_id
+          && resource.data.door_id is string
+          && request.resource.data.door_id == resource.data.door_id
+          && resource.data.active == true
+          && request.resource.data.active == resource.data.active
+          && validTransition
+          && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(['status', 'last_history_id'])
+          && request.resource.data.diff(resource.data)
+              .affectedKeys().hasAll(['status', 'last_history_id'])
+          && historyId is string
+          && historyId.size() > 0
+          && historyAfter.data.door_id == resource.data.door_id
+          && historyAfter.data.qr_id == resource.data.qr_id
+          && historyAfter.data.user_uid == request.auth.uid
+          && historyAfter.data.user_name == profile().data.name
+          && historyAfter.data.user_badge == profile().data.badge
+          && historyAfter.data.previous_status == resource.data.status
+          && historyAfter.data.new_status == request.resource.data.status
+          && exists(/databases/$(database)/documents/doors/$(doorId))
+          && existsAfter(/databases/$(database)/documents/doors/$(doorId));
+      }
+    }
+
+    match /door_history/{historyId} {
+      allow get: if isAuthorizedUser();
+
+      allow list: if isAuthorizedUser();
+
+      allow update, delete: if false;
+
+      allow create: if
+          validProfileIdentity()
+          && validHistoryCreate(historyId);
+
+      function validHistoryCreate(historyId) {
+        let doorId = request.resource.data.qr_id;
+        let doorBefore = get(
+          /databases/$(database)/documents/doors/$(doorId)
+        );
+        let doorAfter = getAfter(
+          /databases/$(database)/documents/doors/$(doorId)
+        );
+
+        let validTransition =
+            ((doorBefore.data.status == 'closed'
+                && doorAfter.data.status == 'opened')
+            ||
+            (doorBefore.data.status == 'opened'
+                && doorAfter.data.status == 'closed'));
+
+        return
+          request.resource.data.keys().hasOnly([
+            'door_id',
+            'qr_id',
+            'user_uid',
+            'user_name',
+            'user_badge',
+            'previous_status',
+            'new_status',
+            'timestamp'
+          ])
+          && request.resource.data.keys().hasAll([
+            'door_id',
+            'qr_id',
+            'user_uid',
+            'user_name',
+            'user_badge',
+            'previous_status',
+            'new_status',
+            'timestamp'
+          ])
+          && request.resource.data.door_id is string
+          && request.resource.data.qr_id is string
+          && request.resource.data.user_uid is string
+          && request.resource.data.user_name is string
+          && request.resource.data.user_badge is string
+          && request.resource.data.previous_status is string
+          && request.resource.data.new_status is string
+          && request.resource.data.timestamp is timestamp
+          && request.resource.data.timestamp == request.time
+          && doorId is string
+          && exists(/databases/$(database)/documents/doors/$(doorId))
+          && existsAfter(/databases/$(database)/documents/doors/$(doorId))
+          && doorBefore.data.active == true
+          && doorBefore.data.qr_id == doorId
+          && doorAfter.data.qr_id == doorId
+          && doorAfter.data.active == doorBefore.data.active
+          && request.resource.data.door_id == doorBefore.data.door_id
+          && request.resource.data.qr_id == doorBefore.data.qr_id
+          && request.resource.data.user_uid == request.auth.uid
+          && request.resource.data.user_name == profile().data.name
+          && request.resource.data.user_badge == profile().data.badge
+          && request.resource.data.previous_status == doorBefore.data.status
+          && request.resource.data.new_status == doorAfter.data.status
+          && validTransition
+          && doorAfter.data.last_history_id == historyId
+          && doorAfter.data.diff(doorBefore.data)
+              .affectedKeys().hasOnly(['status', 'last_history_id'])
+          && doorAfter.data.diff(doorBefore.data)
+              .affectedKeys().hasAll(['status', 'last_history_id']);
+      }
+    }
+
+    match /door_qr_index/{qrId} {
+      allow get, list: if isAuthorizedUser();
+      allow delete: if isAdmin();
+
+      allow create: if isAdmin()
+          && request.resource.data.keys().hasOnly(['door_id', 'qr_id', 'active'])
+          && request.resource.data.keys().hasAll(['door_id', 'qr_id', 'active'])
+          && request.resource.data.qr_id == qrId
+          && request.resource.data.door_id is string
+          && request.resource.data.active is bool;
+
+      allow update: if isAdmin()
+          && request.resource.data.keys().hasOnly(['door_id', 'qr_id', 'active'])
+          && request.resource.data.qr_id == qrId
+          && request.resource.data.door_id is string
+          && request.resource.data.active is bool;
+    }
+
+    match /door_admin_audit/{auditId} {
+      allow read: if isAdmin();
+      allow update, delete: if false;
+
+      allow create: if isAdmin()
+          && request.resource.data.keys().hasAll([
+            'admin_uid', 'timestamp', 'action',
+            'door_id', 'qr_id', 'changed_fields'
+          ])
+          && request.resource.data.admin_uid == request.auth.uid
+          && request.resource.data.timestamp is timestamp
+          && request.resource.data.timestamp == request.time
+          && request.resource.data.action in ['create_door', 'update_door']
+          && request.resource.data.door_id is string
+          && request.resource.data.qr_id is string
+          && request.resource.data.changed_fields is map;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

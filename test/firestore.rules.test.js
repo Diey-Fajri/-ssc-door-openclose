@@ -1,0 +1,297 @@
+const { readFileSync } = require('node:fs');
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require('@firebase/rules-unit-testing');
+
+const { doc, getDoc, getDocs, setDoc, updateDoc,
+        collection, query, where, runTransaction, serverTimestamp,
+        deleteDoc } = require('firebase/firestore');
+
+let testEnv;
+
+const rules = readFileSync('firestore.rules', 'utf8');
+
+before(async function () {
+  testEnv = await initializeTestEnvironment({
+    projectId: 'ssc-door-openclose-test',
+    firestore: { rules },
+  });
+});
+
+after(async function () {
+  if (testEnv) await testEnv.cleanup();
+});
+
+beforeEach(async function () {
+  await testEnv.clearFirestore();
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'users/staff1'), {
+      name: 'Staff One', badge: 'S001', role: 'staff', active: true,
+    });
+    await setDoc(doc(db, 'users/staff2'), {
+      name: 'Staff Two', badge: 'S002', role: 'staff', active: true,
+    });
+    await setDoc(doc(db, 'users/leader1'), {
+      name: 'Leader One', badge: 'L001', role: 'leader', active: true,
+    });
+    await setDoc(doc(db, 'users/inactive1'), {
+      name: 'Inactive User', badge: 'I001', role: 'staff', active: false,
+    });
+    await setDoc(doc(db, 'doors/SSC-D0001'), {
+      qr_id: 'SSC-D0001', door_id: 'D0001', location: 'Lobby',
+      zone: 'A', status: 'closed', active: true,
+    });
+    await setDoc(doc(db, 'doors/SSC-D0002'), {
+      qr_id: 'SSC-D0002', door_id: 'D0002', location: 'Office',
+      zone: 'B', status: 'opened', active: true,
+    });
+  });
+});
+
+describe('User profiles', function () {
+  it('Unauthenticated cannot read or write profiles', async function () {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(db, 'users/staff1')));
+    await assertFails(setDoc(doc(db, 'users/staff1'), { role: 'leader' }));
+  });
+
+  it('User can read own profile', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertSucceeds(getDoc(doc(db, 'users/staff1')));
+  });
+
+  it('User cannot modify own role or active status', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(updateDoc(doc(db, 'users/staff1'), { role: 'leader' }));
+    await assertFails(updateDoc(doc(db, 'users/staff1'), { active: false }));
+  });
+
+  it('Staff cannot read other profiles', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(getDoc(doc(db, 'users/staff2')));
+  });
+});
+
+describe('Doors', function () {
+  it('Active users can get and list all doors', async function () {
+    const activeDb = testEnv.authenticatedContext('staff1').firestore();
+    await assertSucceeds(getDoc(doc(activeDb, 'doors/SSC-D0001')));
+    await assertSucceeds(getDocs(collection(activeDb, 'doors')));
+
+    const otherDb = testEnv.authenticatedContext('leader1').firestore();
+    await assertSucceeds(getDoc(doc(otherDb, 'doors/SSC-D0002')));
+    await assertSucceeds(getDocs(collection(otherDb, 'doors')));
+  });
+
+  it('Inactive user cannot access doors', async function () {
+    const db = testEnv.authenticatedContext('inactive1').firestore();
+    await assertFails(getDoc(doc(db, 'doors/SSC-D0001')));
+  });
+
+  it('Users cannot modify door metadata', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(updateDoc(doc(db, 'doors/SSC-D0001'), { location: 'Changed' }));
+  });
+
+  it('closed -> opened succeeds with matching history', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      const doorRef = doc(db, 'doors/SSC-D0001');
+      const historyRef = doc(collection(db, 'door_history'));
+      const doorSnap = await tx.get(doorRef);
+      tx.update(doorRef, { status: 'opened', last_history_id: historyRef.id });
+      tx.set(historyRef, {
+        door_id: doorSnap.data().door_id,
+        qr_id: doorSnap.data().qr_id,
+        user_uid: 'staff1',
+        user_name: 'Staff One',
+        user_badge: 'S001',
+        previous_status: 'closed',
+        new_status: 'opened',
+        timestamp: serverTimestamp(),
+      });
+    }));
+  });
+
+  it('opened -> closed succeeds with matching history', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      const doorRef = doc(db, 'doors/SSC-D0002');
+      const historyRef = doc(collection(db, 'door_history'));
+      const doorSnap = await tx.get(doorRef);
+      tx.update(doorRef, { status: 'closed', last_history_id: historyRef.id });
+      tx.set(historyRef, {
+        door_id: doorSnap.data().door_id,
+        qr_id: doorSnap.data().qr_id,
+        user_uid: 'staff1',
+        user_name: 'Staff One',
+        user_badge: 'S001',
+        previous_status: 'opened',
+        new_status: 'closed',
+        timestamp: serverTimestamp(),
+      });
+    }));
+  });
+
+  it('Invalid status transition fails', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(updateDoc(doc(db, 'doors/SSC-D0001'), {
+      status: 'invalid', last_history_id: 'h1',
+    }));
+  });
+
+  it('Missing last_history_id on legacy door is supported for reads', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertSucceeds(getDoc(doc(db, 'doors/SSC-D0001')));
+  });
+});
+
+describe('Door history', function () {
+  it('Active users can read all history', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'door_history/hStaff1'), {
+        user_uid: 'staff1', qr_id: 'SSC-D0001', door_id: 'D0001',
+        user_name: 'Staff One', user_badge: 'S001',
+        previous_status: 'closed', new_status: 'opened', timestamp: new Date(),
+      });
+      await setDoc(doc(db, 'door_history/hStaff2'), {
+        user_uid: 'staff2', qr_id: 'SSC-D0002', door_id: 'D0002',
+        user_name: 'Staff Two', user_badge: 'S002',
+        previous_status: 'opened', new_status: 'closed', timestamp: new Date(),
+      });
+    });
+
+    const firstDb = testEnv.authenticatedContext('staff1').firestore();
+    await assertSucceeds(getDocs(collection(firstDb, 'door_history')));
+
+    const secondDb = testEnv.authenticatedContext('leader1').firestore();
+    await assertSucceeds(getDoc(doc(secondDb, 'door_history/hStaff1')));
+    await assertSucceeds(getDoc(doc(secondDb, 'door_history/hStaff2')));
+  });
+
+  it('Cannot create orphan history', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(setDoc(doc(db, 'door_history/orphan'), {
+      door_id: 'D0001', qr_id: 'SSC-D0001', user_uid: 'staff1',
+      user_name: 'Staff One', user_badge: 'S001',
+      previous_status: 'closed', new_status: 'opened', timestamp: serverTimestamp(),
+    }));
+  });
+
+  it('Cannot update door without matching history', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(updateDoc(doc(db, 'doors/SSC-D0001'), {
+      status: 'opened', last_history_id: 'missing-history',
+    }));
+  });
+
+  it('Cannot create history without matching door update', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(setDoc(doc(db, 'door_history/noDoorUpdate'), {
+      door_id: 'D0001', qr_id: 'SSC-D0001', user_uid: 'staff1',
+      user_name: 'Staff One', user_badge: 'S001',
+      previous_status: 'closed', new_status: 'opened', timestamp: serverTimestamp(),
+    }));
+  });
+
+  it('Mismatched user UID fails', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(runTransaction(db, async (tx) => {
+      const doorRef = doc(db, 'doors/SSC-D0001');
+      const historyRef = doc(collection(db, 'door_history'));
+      const doorSnap = await tx.get(doorRef);
+      tx.update(doorRef, { status: 'opened', last_history_id: historyRef.id });
+      tx.set(historyRef, {
+        door_id: doorSnap.data().door_id,
+        qr_id: doorSnap.data().qr_id,
+        user_uid: 'staff2',
+        user_name: 'Staff One',
+        user_badge: 'S001',
+        previous_status: 'closed',
+        new_status: 'opened',
+        timestamp: serverTimestamp(),
+      });
+    }));
+  });
+
+  it('Mismatched history IDs fail', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(runTransaction(db, async (tx) => {
+      const doorRef = doc(db, 'doors/SSC-D0001');
+      const historyRef = doc(collection(db, 'door_history'));
+      const doorSnap = await tx.get(doorRef);
+      tx.update(doorRef, { status: 'opened', last_history_id: 'wrong-id' });
+      tx.set(historyRef, {
+        door_id: doorSnap.data().door_id,
+        qr_id: doorSnap.data().qr_id,
+        user_uid: 'staff1',
+        user_name: 'Staff One',
+        user_badge: 'S001',
+        previous_status: 'closed',
+        new_status: 'opened',
+        timestamp: serverTimestamp(),
+      });
+    }));
+  });
+
+  it('Mismatched previous_status/new_status fails', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(runTransaction(db, async (tx) => {
+      const doorRef = doc(db, 'doors/SSC-D0001');
+      const historyRef = doc(collection(db, 'door_history'));
+      const doorSnap = await tx.get(doorRef);
+      tx.update(doorRef, { status: 'opened', last_history_id: historyRef.id });
+      tx.set(historyRef, {
+        door_id: doorSnap.data().door_id,
+        qr_id: doorSnap.data().qr_id,
+        user_uid: 'staff1',
+        user_name: 'Staff One',
+        user_badge: 'S001',
+        previous_status: 'opened',
+        new_status: 'closed',
+        timestamp: serverTimestamp(),
+      });
+    }));
+  });
+
+  it('History cannot be updated or deleted', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'door_history/h1'), {
+        user_uid: 'staff1', qr_id: 'SSC-D0001', door_id: 'D0001',
+        user_name: 'Staff One', user_badge: 'S001',
+        previous_status: 'closed', new_status: 'opened',
+        timestamp: new Date(),
+      });
+    });
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(updateDoc(doc(db, 'door_history/h1'), { new_status: 'closed' }));
+    await assertFails(deleteDoc(doc(db, 'door_history/h1')));
+  });
+});
+
+describe('Classification', function () {
+  it('Rejects invalid location_type classification', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(updateDoc(doc(db, 'doors/SSC-D0001'), {
+      location_type: 'unknown',
+      level: 'BASEMENT 2',
+      door_group: "ROLLER SHUTTER HYPER",
+    }));
+  });
+
+  it('Preserves legacy doors without location_type, level, or door_group', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertSucceeds(getDoc(doc(db, 'doors/SSC-D0001')));
+  });
+
+  it('Inactive user cannot read classification or history', async function () {
+    const db = testEnv.authenticatedContext('inactive1').firestore();
+    await assertFails(getDocs(collection(db, 'doors')));
+    await assertFails(getDocs(collection(db, 'door_history')));
+  });
+});

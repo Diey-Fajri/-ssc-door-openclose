@@ -1,0 +1,165 @@
+{
+  "mode": "dry-run",
+  "projectId": "demo-hyper-migration",
+  "emulator": true,
+  "sourceValidation": {
+    "sourceRows": 28,
+    "uniqueQrIds": 28,
+    "levelCounts": {
+      "BASEMENT 2": 11,
+      "BASEMENT 1": 7,
+      "SPACE LV3": 10
+    },
+    "duplicateDoorIds": [
+      {
+        "doorId": "DOOR",
+        "count": 4
+      }
+    ]
+  },
+  "matched": [],
+  "missing": [
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0022",
+      "door_id": "350"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0023",
+      "door_id": "360"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0024",
+      "door_id": "330"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0025",
+      "door_id": "298"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0026",
+      "door_id": "120"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0027",
+      "door_id": "214"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0028",
+      "door_id": "028"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0029",
+      "door_id": "060"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0030",
+      "door_id": "DOOR"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0031",
+      "door_id": "DOOR"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0032",
+      "door_id": "DOOR"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0042",
+      "door_id": "113"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0043",
+      "door_id": "285"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0044",
+      "door_id": "023"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0045",
+      "door_id": "315"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0046",
+      "door_id": "256"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0047",
+      "door_id": "090"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0048",
+      "door_id": "DOOR"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0075",
+      "door_id": "313"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0076",
+      "door_id": "149"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0077",
+      "door_id": "388"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0078",
+      "door_id": "31A"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0079",
+      "door_id": "216"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0080",
+      "door_id": "351"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0081",
+      "door_id": "191"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0082",
+      "door_id": "327"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0083",
+      "door_id": "347"
+    },
+    {
+      "status": "missing",
+      "qr_id": "SSC-D0084",
+      "door_id": "206"
+    }
+  ],
+  "duplicate": [],
+  "mismatched": []
+}
