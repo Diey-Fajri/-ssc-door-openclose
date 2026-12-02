@@ -148,6 +148,32 @@ describe('Doors', function () {
     const db = testEnv.authenticatedContext('staff1').firestore();
     await assertSucceeds(getDoc(doc(db, 'doors/SSC-D0001')));
   });
+
+  it('Active profile missing name or badge cannot perform door transaction', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'users/incomplete1'), {
+        role: 'staff', active: true,
+      });
+    });
+
+    const db = testEnv.authenticatedContext('incomplete1').firestore();
+    await assertFails(runTransaction(db, async (tx) => {
+      const doorRef = doc(db, 'doors/SSC-D0001');
+      const historyRef = doc(collection(db, 'door_history'));
+      const doorSnap = await tx.get(doorRef);
+      tx.update(doorRef, { status: 'opened', last_history_id: historyRef.id });
+      tx.set(historyRef, {
+        door_id: doorSnap.data().door_id,
+        qr_id: doorSnap.data().qr_id,
+        user_uid: 'incomplete1',
+        user_name: 'Missing Name',
+        user_badge: 'Missing Badge',
+        previous_status: 'closed',
+        new_status: 'opened',
+        timestamp: serverTimestamp(),
+      });
+    }));
+  });
 });
 
 describe('Door history', function () {

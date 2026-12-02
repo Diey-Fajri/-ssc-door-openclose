@@ -27,20 +27,28 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final isAdmin = AdminConfig.isAdminUid(uid);
+    final role = widget.profile.role.trim().toLowerCase();
+    final canMonitor = isAdmin || role == 'leader' || role == 'admin';
+
     final pages = <Widget>[
       HomePage(profile: widget.profile),
-      EventLogPage(profile: widget.profile),
-      const QrScannerPage(),
+      if (canMonitor) EventLogPage(profile: widget.profile),
+      QrScannerPage(
+        profile: widget.profile,
+        onDoorStatusChanged: () => setState(() => _index = 0),
+      ),
       ProfilePage(profile: widget.profile),
       if (isAdmin) const AdminPage(),
     ];
 
     final destinations = <NavigationDestination>[
       const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
-      const NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note_rounded), label: 'Event'),
+      if (canMonitor)
+        const NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note_rounded), label: 'Event'),
       const NavigationDestination(icon: Icon(Icons.qr_code_scanner_rounded), selectedIcon: Icon(Icons.qr_code_scanner_rounded), label: 'Scan'),
       const NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded), label: 'Profile'),
-      if (isAdmin) const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings_rounded), label: 'Admin'),
+      if (isAdmin)
+        const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings_rounded), label: 'Admin'),
     ];
 
     return GlassBackground(
@@ -106,7 +114,7 @@ class HomePage extends StatelessWidget {
               GlassCard(padding: const EdgeInsets.fromLTRB(14, 14, 14, 12), color: const Color(0xFFFDFEFF), child: Column(children: [
                 Row(children: [const Icon(Icons.door_front_door_outlined, color: Color(0xFF2F5596), size: 28), const SizedBox(width: 8), const Expanded(child: Text('Doors Currently Opened', style: TextStyle(color: Color(0xFF2A3A52), fontWeight: FontWeight.w900, fontSize: 16))), Text('$openedDoorCount', style: const TextStyle(color: Color(0xFF2F5596), fontWeight: FontWeight.w900, fontSize: 30))]),
                 const SizedBox(height: 10),
-                if (openedDoors.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('No opened doors', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700))) else ...openedDoors.map((door) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _OpenedDoorTile(door: door, profile: profile))),
+                if (openedDoors.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('No opened doors', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700))) else ...openedDoors.map((door) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _OpenedDoorTile(door: door))),
               ])),
               const SizedBox(height: 14),
               Row(children: [
@@ -184,7 +192,14 @@ class EventLogPage extends StatelessWidget {
 }
 
 class QrScannerPage extends StatefulWidget {
-  const QrScannerPage({super.key});
+  const QrScannerPage({
+    super.key,
+    required this.profile,
+    this.onDoorStatusChanged,
+  });
+
+  final UserProfile profile;
+  final VoidCallback? onDoorStatusChanged;
 
   @override
   State<QrScannerPage> createState() => _QrScannerPageState();
@@ -208,50 +223,38 @@ class _QrScannerPageState extends State<QrScannerPage> {
     setState(() => _processing = true);
 
     try {
-      await FirebaseFirestore.instance.runTransaction((transaction) async {
-        final user = FirebaseAuth.instance.currentUser;
-        if (user == null) throw Exception('Authentication required');
+      final snapshot = await FirebaseFirestore.instance.collection('doors').doc(qrId).get();
+      if (!snapshot.exists) throw Exception('Door not found for QR ID: $qrId');
 
-        final doorRef = FirebaseFirestore.instance.collection('doors').doc(qrId);
-        final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
-        final historyRef = FirebaseFirestore.instance.collection('door_history').doc();
+      final door = DoorModel.fromSnapshot(snapshot);
+      if (!door.active) throw Exception('This door is inactive');
+      if (door.qrId != qrId) throw Exception('QR ID mismatch');
 
-        final doorSnapshot = await transaction.get(doorRef);
-        final userSnapshot = await transaction.get(userRef);
-        if (!doorSnapshot.exists || !userSnapshot.exists) throw Exception('Door or profile not found');
-
-        final door = doorSnapshot.data()!;
-        final profile = userSnapshot.data()!;
-        final previous = door['status'] as String?;
-        if (profile['active'] != true) {
-          throw Exception('User is not authorized');
-        }
-        if (door['active'] != true) throw Exception('Door is inactive');
-        if (door['qr_id'] != qrId) throw Exception('QR ID mismatch');
-
-        final newStatus = previous == 'closed' ? 'opened' : previous == 'opened' ? 'closed' : null;
-        if (newStatus == null) throw Exception('Invalid current door status');
-
-        transaction.update(doorRef, {'status': newStatus, 'last_history_id': historyRef.id});
-        transaction.set(historyRef, {
-          'door_id': door['door_id'],
-          'qr_id': door['qr_id'],
-          'user_uid': user.uid,
-          'user_name': profile['name'] ?? '',
-          'user_badge': profile['badge'] ?? '',
-          'previous_status': previous,
-          'new_status': newStatus,
-          'timestamp': FieldValue.serverTimestamp(),
-        });
-      });
-
+      await _controller.stop();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Door status updated successfully')));
+
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => DoorDetailsPage(
+            door: door,
+            profile: widget.profile,
+            onStatusChanged: widget.onDoorStatusChanged,
+          ),
+        ),
+      );
+
+      if (mounted) await _controller.start();
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      final message = error.code == 'permission-denied'
+          ? 'Permission denied. Your account must be active and the deployed Firestore rules must allow door reads.'
+          : 'Unable to read scanned door: ${error.message ?? error.code}';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
-      await Future<void>.delayed(const Duration(seconds: 2));
       if (mounted) setState(() => _processing = false);
     }
   }
@@ -468,37 +471,30 @@ class _ProfileMenu extends StatelessWidget {
 }
 
 class _OpenedDoorTile extends StatelessWidget {
-  const _OpenedDoorTile({required this.door, required this.profile});
+  const _OpenedDoorTile({required this.door});
   final DoorModel door;
-  final UserProfile profile;
 
   @override
   Widget build(BuildContext context) {
     const radius = BorderRadius.all(Radius.circular(16));
-    return InkWell(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DoorDetailsPage(door: door, profile: profile))),
+    return ClipRRect(
       borderRadius: radius,
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [const Color(0xFFEAF2FC).withValues(alpha: 0.82), Colors.white.withValues(alpha: 0.46)]),
-              borderRadius: radius,
-              border: Border.all(color: Colors.white.withValues(alpha: 0.88)),
-              boxShadow: [BoxShadow(color: const Color(0xFF7D93B5).withValues(alpha: 0.10), blurRadius: 12, offset: const Offset(0, 5))],
-            ),
-            child: Row(children: [
-              Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xFFD5E2F2).withValues(alpha: 0.72), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withValues(alpha: 0.75))), child: const Icon(Icons.apartment_rounded, color: Color(0xFF3D638F))),
-              const SizedBox(width: 10),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(door.location.isEmpty ? 'Unnamed door' : door.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF2A3A52), fontWeight: FontWeight.w900, fontSize: 13)), const SizedBox(height: 4), Text(door.locationType == 'hyper' ? 'Hypermarket' : 'Mall', style: const TextStyle(color: Color(0xFF6E7A8D), fontWeight: FontWeight.w700, fontSize: 11))])),
-              const StatusBadge(status: 'opened', compact: true),
-              const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded, color: Color(0xFF5D6D84), size: 20),
-            ]),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [const Color(0xFFEAF2FC).withValues(alpha: 0.82), Colors.white.withValues(alpha: 0.46)]),
+            borderRadius: radius,
+            border: Border.all(color: Colors.white.withValues(alpha: 0.88)),
+            boxShadow: [BoxShadow(color: const Color(0xFF7D93B5).withValues(alpha: 0.10), blurRadius: 12, offset: const Offset(0, 5))],
           ),
+          child: Row(children: [
+            Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xFFD5E2F2).withValues(alpha: 0.72), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withValues(alpha: 0.75))), child: const Icon(Icons.apartment_rounded, color: Color(0xFF3D638F))),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(door.location.isEmpty ? 'Unnamed door' : door.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF2A3A52), fontWeight: FontWeight.w900, fontSize: 13)), const SizedBox(height: 4), Text(door.locationType == 'hyper' ? 'Hypermarket' : 'Mall', style: const TextStyle(color: Color(0xFF6E7A8D), fontWeight: FontWeight.w700, fontSize: 11))])),
+            const StatusBadge(status: 'opened', compact: true),
+          ]),
         ),
       ),
     );

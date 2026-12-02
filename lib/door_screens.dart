@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
@@ -158,22 +159,35 @@ class _DoorCard extends StatelessWidget {
   }
 }
 
-class DoorDetailsPage extends StatelessWidget {
-  const DoorDetailsPage({super.key, required this.door, required this.profile});
+class DoorDetailsPage extends StatefulWidget {
+  const DoorDetailsPage({
+    super.key,
+    required this.door,
+    required this.profile,
+    this.onStatusChanged,
+  });
 
   final DoorModel door;
   final UserProfile profile;
+  final VoidCallback? onStatusChanged;
+
+  @override
+  State<DoorDetailsPage> createState() => _DoorDetailsPageState();
+}
+
+class _DoorDetailsPageState extends State<DoorDetailsPage> {
+  bool _updating = false;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Door Details')),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance.collection('doors').doc(door.documentId).snapshots(),
+        stream: FirebaseFirestore.instance.collection('doors').doc(widget.door.documentId).snapshots(),
         builder: (context, snapshot) {
           final current = snapshot.hasData && snapshot.data!.exists
               ? DoorModel.fromSnapshot(snapshot.data!)
-              : door;
+              : widget.door;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -200,6 +214,7 @@ class DoorDetailsPage extends StatelessWidget {
                       _DetailRow(label: 'Door ID', value: current.doorId),
                       _DetailRow(label: 'Location', value: current.location),
                       _DetailRow(label: 'Zone', value: current.zone),
+                      _DetailRow(label: 'QR ID', value: current.qrId),
                       StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                         stream: snapshot.hasData
                             ? (() {
@@ -266,6 +281,29 @@ class DoorDetailsPage extends StatelessWidget {
                         label: 'Status',
                         value: current.status.toUpperCase(),
                       ),
+                      const SizedBox(height: 18),
+                      if (current.status == 'closed')
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _updating ? null : () => _changeStatus(current, 'opened'),
+                            icon: _updating
+                                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                : const Icon(Icons.lock_open_rounded),
+                            label: const Text('OPEN DOOR'),
+                          ),
+                        )
+                      else if (current.status == 'opened')
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _updating ? null : () => _changeStatus(current, 'closed'),
+                            icon: _updating
+                                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                : const Icon(Icons.lock_rounded),
+                            label: const Text('CLOSE DOOR'),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -282,6 +320,61 @@ class DoorDetailsPage extends StatelessWidget {
     final hour = date.hour.toString().padLeft(2, '0');
     final minute = date.minute.toString().padLeft(2, '0');
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}  $hour:$minute';
+  }
+
+  Future<void> _changeStatus(DoorModel current, String newStatus) async {
+    if (_updating) return;
+    setState(() => _updating = true);
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception('Authentication required');
+
+      final firestore = FirebaseFirestore.instance;
+      final doorRef = firestore.collection('doors').doc(current.documentId);
+      final historyRef = firestore.collection('door_history').doc();
+
+      await firestore.runTransaction((transaction) async {
+        final doorSnapshot = await transaction.get(doorRef);
+        if (!doorSnapshot.exists) throw Exception('Door no longer exists');
+
+        final latest = DoorModel.fromSnapshot(doorSnapshot);
+        final previousStatus = latest.status;
+        if (latest.status == newStatus) throw Exception('Door status has already changed');
+        if (latest.status != 'closed' && latest.status != 'opened') throw Exception('Invalid current door status');
+        if (!latest.active) throw Exception('Door is inactive');
+
+        transaction.update(doorRef, {'status': newStatus, 'last_history_id': historyRef.id});
+        transaction.set(historyRef, {
+          'door_id': latest.doorId,
+          'qr_id': latest.qrId,
+          'user_uid': user.uid,
+          'user_name': widget.profile.name,
+          'user_badge': widget.profile.badge,
+          'previous_status': previousStatus,
+          'new_status': newStatus,
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(newStatus == 'opened' ? 'Door opened successfully' : 'Door closed successfully')));
+      widget.onStatusChanged?.call();
+      if (widget.onStatusChanged != null && mounted) {
+        Navigator.of(context).pop();
+      }
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      final message = error.code == 'permission-denied'
+          ? 'Permission denied. Verify your account is active and this door is allowed by Firestore rules.'
+          : 'Unable to update door: ${error.message ?? error.code}';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
   }
 }
 
