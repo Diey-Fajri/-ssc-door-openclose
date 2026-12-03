@@ -36,8 +36,17 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow get: if signedIn() && request.auth.uid == uid && isActiveProfile();
+      allow update: if signedIn()
+          && request.auth.uid == uid
+          && isActiveProfile()
+          && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(['name', 'badge'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.badge is string
+          && request.resource.data.badge.size() > 0;
       allow list: if false;
-      allow create, update, delete: if false;
+      allow create, delete: if false;
     }
 
     match /doors/{doorId} {

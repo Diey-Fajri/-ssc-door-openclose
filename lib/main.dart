@@ -139,102 +139,165 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('SSC Door OpenClose')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Login',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineMedium,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF07162E), Color(0xFF10264D), Color(0xFF17113D)],
+          ),
+        ),
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: constraints.maxHeight - 48,
+                    maxWidth: 420,
                   ),
-                  const SizedBox(height: 24),
-                  TextFormField(
-                    controller: _emailController,
-                    enabled: !_isLoading,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.email_outlined),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Masukkan email.';
-                      }
-                      if (!value.contains('@')) {
-                        return 'Format email tidak sah.';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _passwordController,
-                    enabled: !_isLoading,
-                    obscureText: _obscurePassword,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      border: const OutlineInputBorder(),
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        onPressed: () {
-                          setState(() {
-                            _obscurePassword = !_obscurePassword;
-                          });
-                        },
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                        ),
+                  child: Center(
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            width: 104,
+                            height: 104,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.08),
+                              border: Border.all(color: const Color(0xFF8A6CF4), width: 2),
+                              boxShadow: const [BoxShadow(color: Color(0x553B66D9), blurRadius: 24, spreadRadius: 4)],
+                            ),
+                            child: const Icon(Icons.security_rounded, size: 58, color: Color(0xFFB7C8FF)),
+                          ),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'SSC',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 52,
+                              height: 1,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 2,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          RichText(
+                            textAlign: TextAlign.center,
+                            text: const TextSpan(
+                              children: [
+                                TextSpan(text: 'Door ', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900)),
+                                TextSpan(text: 'Open', style: TextStyle(color: Color(0xFF9B72E8), fontSize: 28, fontWeight: FontWeight.w900)),
+                                TextSpan(text: 'Close', style: TextStyle(color: Color(0xFFD6B4EF), fontSize: 28, fontWeight: FontWeight.w900)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Monitor  •  Scan  •  Track',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Color(0xFFBCC7DB), fontSize: 16, letterSpacing: 3),
+                          ),
+                          const SizedBox(height: 40),
+                          TextFormField(
+                            controller: _emailController,
+                            enabled: !_isLoading,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
+                            style: const TextStyle(color: Colors.white),
+                            decoration: _loginFieldDecoration('Email Address', Icons.person_rounded),
+                            validator: (value) {
+                              if (value == null || value.trim().isEmpty) return 'Enter your email.';
+                              if (!value.contains('@')) return 'Invalid email format.';
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _passwordController,
+                            enabled: !_isLoading,
+                            obscureText: _obscurePassword,
+                            autofillHints: const [AutofillHints.password],
+                            style: const TextStyle(color: Colors.white),
+                            decoration: _loginFieldDecoration(
+                              'Password',
+                              Icons.lock_rounded,
+                              suffixIcon: IconButton(
+                                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                                icon: Icon(_obscurePassword ? Icons.visibility_off_rounded : Icons.visibility_rounded, color: const Color(0xFFBCC7DB)),
+                              ),
+                            ),
+                            validator: (value) => value == null || value.isEmpty ? 'Enter your password.' : null,
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              const Icon(Icons.check_box_outline_blank_rounded, color: Colors.white70, size: 22),
+                              const SizedBox(width: 8),
+                              const Text('Remember Me', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                              const Spacer(),
+                              TextButton(onPressed: () {}, child: const Text('Forgot Password?', style: TextStyle(color: Color(0xFFB487F3), fontWeight: FontWeight.w700))),
+                            ],
+                          ),
+                          if (_errorMessage != null) ...[
+                            const SizedBox(height: 8),
+                            Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFF9DAA), fontWeight: FontWeight.w700)),
+                          ],
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            height: 58,
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF5E32D8), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+                              onPressed: _isLoading ? null : _login,
+                              icon: _isLoading ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.login_rounded, size: 26),
+                              label: Text(_isLoading ? 'Signing in...' : 'Login', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                            ),
+                          ),
+                          const SizedBox(height: 38),
+                          const Icon(Icons.lock_rounded, color: Color(0xFF8A6CF4), size: 32),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'SSC Security Control',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Color(0xFF7F8FB1), fontSize: 16, letterSpacing: 3),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'v1.0.0',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Color(0xFF64749A), fontWeight: FontWeight.w700),
+                          ),
+                        ],
                       ),
                     ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Masukkan password.';
-                      }
-                      return null;
-                    },
                   ),
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      _errorMessage!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _isLoading ? null : _login,
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Login'),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
+    );
+  }
+
+  InputDecoration _loginFieldDecoration(String label, IconData icon, {Widget? suffixIcon}) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: Color(0xFF9EA9C2)),
+      filled: true,
+      fillColor: const Color(0xFF18335C).withValues(alpha: 0.78),
+      prefixIcon: Icon(icon, color: Colors.white),
+      suffixIcon: suffixIcon,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFF8A6CF4), width: 1.5)),
     );
   }
 }
@@ -286,6 +349,163 @@ class LoggedInPage extends StatelessWidget {
   }
 }
 
+class UserSetupPage extends StatefulWidget {
+  const UserSetupPage({super.key, required this.user, required this.profile});
+
+  final User user;
+  final UserProfile profile;
+
+  @override
+  State<UserSetupPage> createState() => _UserSetupPageState();
+}
+
+class _UserSetupPageState extends State<UserSetupPage> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _badgeController;
+  bool _saving = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.profile.name);
+    _badgeController = TextEditingController(text: widget.profile.badge);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _badgeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _saving = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(widget.user.uid).update({
+        'name': _nameController.text.trim(),
+        'badge': _badgeController.text.trim(),
+      });
+    } on FirebaseException catch (error) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Unable to save profile: ${error.message ?? error.code}';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Unable to save profile.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF07162E), Color(0xFF10264D), Color(0xFF17113D)],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        width: 86,
+                        height: 86,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.10),
+                          border: Border.all(color: const Color(0xFF8A6CF4), width: 2),
+                        ),
+                        child: const Icon(Icons.person_add_alt_1_rounded, size: 44, color: Colors.white),
+                      ),
+                      const SizedBox(height: 20),
+                      const Text('USER SETUP', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                      const SizedBox(height: 8),
+                      const Text('Complete your security profile', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFADB9D5), fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 32),
+                      TextFormField(
+                        controller: _nameController,
+                        enabled: !_saving,
+                        textCapitalization: TextCapitalization.words,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: _setupFieldDecoration('Full Name', Icons.person_outline_rounded),
+                        validator: (value) => value == null || value.trim().isEmpty ? 'Enter your full name.' : null,
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _badgeController,
+                        enabled: !_saving,
+                        textCapitalization: TextCapitalization.characters,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: _setupFieldDecoration('Badge ID', Icons.badge_outlined),
+                        validator: (value) => value == null || value.trim().isEmpty ? 'Enter your badge ID.' : null,
+                      ),
+                      if (_errorMessage != null) ...[
+                        const SizedBox(height: 14),
+                        Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFF9DAA), fontWeight: FontWeight.w700)),
+                      ],
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        height: 56,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF5E32D8), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+                          onPressed: _saving ? null : _save,
+                          child: _saving
+                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : const Text('SAVE & CONTINUE', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _setupFieldDecoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: Color(0xFF9EA9C2)),
+      filled: true,
+      fillColor: const Color(0xFF18335C).withValues(alpha: 0.78),
+      prefixIcon: Icon(icon, color: Colors.white),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFF8A6CF4), width: 1.5)),
+    );
+  }
+}
+
 class ProfileGate extends StatelessWidget {
   const ProfileGate({super.key, required this.user});
 
@@ -323,6 +543,10 @@ class ProfileGate extends StatelessWidget {
               'Akaun pengguna tidak aktif. Akses disekat.',
             ),
           );
+        }
+
+        if (profile.name.trim().isEmpty || profile.badge.trim().isEmpty) {
+          return UserSetupPage(user: user, profile: profile);
         }
 
         return AppShell(profile: profile);

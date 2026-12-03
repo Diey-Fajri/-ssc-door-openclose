@@ -172,10 +172,46 @@ class EventLogPage extends StatelessWidget {
               final data = docs[index].data();
               final status = data['new_status'] as String? ?? '';
               final timestamp = data['timestamp'];
+              final qrId = data['qr_id'] as String? ?? '';
               return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Column(children: [Container(width: 12, height: 12, decoration: BoxDecoration(color: status == 'opened' ? AppColors.opened : AppColors.closed, shape: BoxShape.circle)), if (index != docs.length - 1) Container(width: 2, height: 88, color: AppColors.border)]),
                 const SizedBox(width: 14),
-                Expanded(child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Expanded(child: Text(data['qr_id'] as String? ?? 'Door', style: const TextStyle(fontWeight: FontWeight.w900))), StatusBadge(status: status, compact: true)]), const SizedBox(height: 8), Text('${data['previous_status']} → ${data['new_status']}', style: const TextStyle(color: AppColors.muted)), const SizedBox(height: 6), Text('${data['user_name'] ?? ''} • ${data['user_badge'] ?? ''}', style: const TextStyle(fontSize: 12)), if (timestamp is Timestamp) ...[const SizedBox(height: 6), Text(_format(timestamp.toDate()), style: const TextStyle(fontSize: 12, color: AppColors.muted))]]))))
+                Expanded(
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(children: [
+                            Expanded(
+                              child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                                future: qrId.isEmpty
+                                    ? null
+                                    : FirebaseFirestore.instance.collection('doors').doc(qrId).get(),
+                                builder: (context, doorSnapshot) {
+                                  var title = 'Door';
+                                  if (doorSnapshot.connectionState == ConnectionState.done &&
+                                      doorSnapshot.hasData &&
+                                      doorSnapshot.data!.exists) {
+                                    title = doorSnapshot.data!.data()?['location'] as String? ?? 'Door';
+                                  }
+                                  return Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900));
+                                },
+                              ),
+                            ),
+                            StatusBadge(status: status, compact: true),
+                          ]),
+                          const SizedBox(height: 8),
+                          Text('${data['previous_status']} → ${data['new_status']}', style: const TextStyle(color: AppColors.muted)),
+                          const SizedBox(height: 6),
+                          Text('${data['user_name'] ?? ''} • ${data['user_badge'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                          if (timestamp is Timestamp) ...[const SizedBox(height: 6), Text(_format(timestamp.toDate()), style: const TextStyle(fontSize: 12, color: AppColors.muted))],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ]);
             },
           );

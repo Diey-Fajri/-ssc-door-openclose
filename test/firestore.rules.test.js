@@ -74,6 +74,29 @@ describe('User profiles', function () {
     const db = testEnv.authenticatedContext('staff1').firestore();
     await assertFails(getDoc(doc(db, 'users/staff2')));
   });
+
+  it('User can complete own name and badge setup', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'users/setup1'), {
+        role: 'staff', active: true,
+      });
+    });
+
+    const db = testEnv.authenticatedContext('setup1').firestore();
+    await assertSucceeds(updateDoc(doc(db, 'users/setup1'), {
+      name: 'Setup User', badge: 'S900',
+    }));
+  });
+
+  it('User cannot change role or active status during setup', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(updateDoc(doc(db, 'users/staff1'), {
+      name: 'Staff One', badge: 'S001', role: 'admin',
+    }));
+    await assertFails(updateDoc(doc(db, 'users/staff1'), {
+      name: 'Staff One', badge: 'S001', active: false,
+    }));
+  });
 });
 
 describe('Doors', function () {
