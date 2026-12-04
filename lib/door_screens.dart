@@ -18,7 +18,6 @@ class DoorCollectionPage extends StatelessWidget {
     final locationType = category.toLowerCase();
     final query = FirebaseFirestore.instance
         .collection('doors')
-        .where('location_type', isEqualTo: locationType)
         .where('status', isEqualTo: 'opened')
         .where('active', isEqualTo: true);
 
@@ -39,7 +38,7 @@ class DoorCollectionPage extends StatelessWidget {
           final doors = snapshot.data!.docs
               .map(DoorModel.fromSnapshot)
               .where((door) =>
-                  door.locationType == locationType &&
+                  door.effectiveLocationType == locationType &&
                   door.level.isNotEmpty &&
                   door.doorGroup.isNotEmpty)
               .toList();

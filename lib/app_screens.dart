@@ -528,7 +528,7 @@ class _OpenedDoorTile extends StatelessWidget {
           child: Row(children: [
             Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xFFD5E2F2).withValues(alpha: 0.72), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withValues(alpha: 0.75))), child: const Icon(Icons.apartment_rounded, color: Color(0xFF3D638F))),
             const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(door.location.isEmpty ? 'Unnamed door' : door.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF2A3A52), fontWeight: FontWeight.w900, fontSize: 13)), const SizedBox(height: 4), Text(door.locationType == 'hyper' ? 'Hypermarket' : 'Mall', style: const TextStyle(color: Color(0xFF6E7A8D), fontWeight: FontWeight.w700, fontSize: 11))])),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(door.location.isEmpty ? 'Unnamed door' : door.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF2A3A52), fontWeight: FontWeight.w900, fontSize: 13)), const SizedBox(height: 4), Text(door.isHyper ? 'Hypermarket' : 'Mall', style: const TextStyle(color: Color(0xFF6E7A8D), fontWeight: FontWeight.w700, fontSize: 11))])),
             const StatusBadge(status: 'opened', compact: true),
           ]),
         ),

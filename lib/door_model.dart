@@ -50,7 +50,44 @@ class DoorModel {
   }
 
   bool get isOpened => status == 'opened';
-  bool get isHyper => locationType == 'hyper';
-  bool get isMall => locationType == 'mall';
+
+  static const Set<String> approvedHyperQrIds = {
+    'SSC-D0022',
+    'SSC-D0023',
+    'SSC-D0024',
+    'SSC-D0025',
+    'SSC-D0026',
+    'SSC-D0027',
+    'SSC-D0028',
+    'SSC-D0029',
+    'SSC-D0030',
+    'SSC-D0031',
+    'SSC-D0032',
+    'SSC-D0042',
+    'SSC-D0043',
+    'SSC-D0044',
+    'SSC-D0045',
+    'SSC-D0046',
+    'SSC-D0047',
+    'SSC-D0048',
+    'SSC-D0075',
+    'SSC-D0076',
+    'SSC-D0077',
+    'SSC-D0078',
+    'SSC-D0079',
+    'SSC-D0080',
+    'SSC-D0081',
+    'SSC-D0082',
+    'SSC-D0083',
+    'SSC-D0084',
+  };
+
+  /// Application grouping derived only from the approved source QR IDs.
+  /// This never changes or overwrites the Firestore location_type field.
+  String get effectiveLocationType =>
+      approvedHyperQrIds.contains(qrId) ? 'hyper' : 'mall';
+
+  bool get isHyper => approvedHyperQrIds.contains(qrId);
+  bool get isMall => !approvedHyperQrIds.contains(qrId);
   bool get hasValidLocationType => isHyper || isMall;
 }

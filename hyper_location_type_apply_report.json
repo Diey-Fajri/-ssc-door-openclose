@@ -1,0 +1,155 @@
+{
+  "mode": "production-apply-readback-verified",
+  "projectId": "ssc-door-openclose",
+  "emulator": false,
+  "generatedAt": "2026-12-03T14:35:23.768Z",
+  "intendedScope": "28 approved HYPER records; location_type only",
+  "summary": {
+    "intended": 28,
+    "successfulUpdates": 28,
+    "failures": 0
+  },
+  "successfulUpdates": [
+    {
+      "qrId": "SSC-D0022",
+      "documentId": "SSC-D0022",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0023",
+      "documentId": "SSC-D0023",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0024",
+      "documentId": "SSC-D0024",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0025",
+      "documentId": "SSC-D0025",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0026",
+      "documentId": "SSC-D0026",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0027",
+      "documentId": "SSC-D0027",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0028",
+      "documentId": "SSC-D0028",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0029",
+      "documentId": "SSC-D0029",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0030",
+      "documentId": "SSC-D0030",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0031",
+      "documentId": "SSC-D0031",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0032",
+      "documentId": "SSC-D0032",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0042",
+      "documentId": "SSC-D0042",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0043",
+      "documentId": "SSC-D0043",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0044",
+      "documentId": "SSC-D0044",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0045",
+      "documentId": "SSC-D0045",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0046",
+      "documentId": "SSC-D0046",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0047",
+      "documentId": "SSC-D0047",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0048",
+      "documentId": "SSC-D0048",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0075",
+      "documentId": "SSC-D0075",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0076",
+      "documentId": "SSC-D0076",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0077",
+      "documentId": "SSC-D0077",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0078",
+      "documentId": "SSC-D0078",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0079",
+      "documentId": "SSC-D0079",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0080",
+      "documentId": "SSC-D0080",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0081",
+      "documentId": "SSC-D0081",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0082",
+      "documentId": "SSC-D0082",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0083",
+      "documentId": "SSC-D0083",
+      "status": "success"
+    },
+    {
+      "qrId": "SSC-D0084",
+      "documentId": "SSC-D0084",
+      "status": "success"
+    }
+  ],
+  "failures": []
+}

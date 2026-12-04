@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import 'door_model.dart';
+import 'qr_generator_screens.dart';
 import 'reusable_widgets.dart';
 
 class AdminPage extends StatefulWidget {
@@ -43,7 +44,7 @@ class _AdminPageState extends State<AdminPage> {
             final doors = snapshot.data!.docs.map(DoorModel.fromSnapshot).toList();
             final levels = <String>{'All levels', for (final door in doors) if (door.level.isNotEmpty) door.level}.toList();
             var shown = doors.where((door) {
-              final matchesType = _filter == 'all' || door.locationType == _filter;
+              final matchesType = _filter == 'all' || door.effectiveLocationType == _filter;
               final matchesSearch = _search.text.isEmpty || '${door.location} ${door.doorId} ${door.qrId}'.toLowerCase().contains(_search.text.toLowerCase());
               final matchesLevel = _levelFilter == 'All levels' || door.level == _levelFilter;
               final matchesStatus = _statusFilter == 'All status' || (_statusFilter == 'Active' ? door.active : !door.active);
@@ -62,7 +63,7 @@ class _AdminPageState extends State<AdminPage> {
                 Row(children: [
                   Expanded(child: _ActionCard(title: 'Add Door', icon: Icons.add_circle_outline_rounded, color: AppColors.mint, onTap: () => _openEditor(context))),
                   const SizedBox(width: 10),
-                  const Expanded(child: _ActionCard(title: 'Manage Doors', icon: Icons.tune_rounded, color: AppColors.lavender, onTap: null)),
+                  Expanded(child: _ActionCard(title: 'QR Generator', icon: Icons.qr_code_2_outlined, color: AppColors.ice, onTap: () => _openQrGenerator(context))),
                 ]),
                 const SizedBox(height: 18),
                 const Text('Door Management', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppColors.text)),
@@ -96,6 +97,10 @@ class _AdminPageState extends State<AdminPage> {
   Future<void> _openEditor(BuildContext context, {DoorModel? door}) async {
     await showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true, backgroundColor: Colors.transparent, builder: (_) => DoorEditorSheet(door: door));
   }
+
+  Future<void> _openQrGenerator(BuildContext context) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const QrGeneratorPage()));
+  }
 }
 
 class _SummaryCard extends StatelessWidget {
@@ -116,7 +121,7 @@ class _AdminDoorCard extends StatelessWidget {
   const _AdminDoorCard({required this.door, required this.onEdit});
   final DoorModel door; final VoidCallback onEdit;
   @override
-  Widget build(BuildContext context) => GlassCard(padding: const EdgeInsets.all(14), child: Row(children: [Container(width: 48, height: 48, decoration: BoxDecoration(color: door.active ? AppColors.openedSoft : AppColors.closedSoft, borderRadius: BorderRadius.circular(15)), child: Icon(Icons.door_front_door_outlined, color: door.active ? AppColors.opened : AppColors.danger)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(door.location.isEmpty ? 'Unnamed door' : door.location, style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.text)), const SizedBox(height: 5), Text('${door.locationType.toUpperCase()}  •  ${door.level.isEmpty ? 'No level' : door.level}', style: const TextStyle(color: AppColors.muted, fontSize: 12)), const SizedBox(height: 7), StatusBadge(status: door.active ? 'Active' : 'Inactive', compact: true)])), IconButton(onPressed: onEdit, tooltip: 'Edit door', icon: const Icon(Icons.edit_outlined, color: AppColors.navyDark))]));
+  Widget build(BuildContext context) => GlassCard(padding: const EdgeInsets.all(14), child: Row(children: [Container(width: 48, height: 48, decoration: BoxDecoration(color: door.active ? AppColors.openedSoft : AppColors.closedSoft, borderRadius: BorderRadius.circular(15)), child: Icon(Icons.door_front_door_outlined, color: door.active ? AppColors.opened : AppColors.danger)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(door.location.isEmpty ? 'Unnamed door' : door.location, style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.text)), const SizedBox(height: 5), Text('${door.effectiveLocationType.toUpperCase()}  •  ${door.level.isEmpty ? 'No level' : door.level}', style: const TextStyle(color: AppColors.muted, fontSize: 12)), const SizedBox(height: 7), StatusBadge(status: door.active ? 'Active' : 'Inactive', compact: true)])), IconButton(onPressed: onEdit, tooltip: 'Edit door', icon: const Icon(Icons.edit_outlined, color: AppColors.navyDark))]));
 }
 
 class DoorEditorSheet extends StatefulWidget {
