@@ -8,8 +8,14 @@ import 'user_profile.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'dart:ui';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
+import 'event_history_report.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.profile});
@@ -94,8 +100,13 @@ class HomePage extends StatelessWidget {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance.collection('doors').where('status', isEqualTo: 'opened').where('active', isEqualTo: true).snapshots(),
       builder: (context, snapshot) {
-        final openedDoorCount = snapshot.hasData ? snapshot.data!.docs.length : 0;
-        final openedDoors = snapshot.hasData ? snapshot.data!.docs.map(DoorModel.fromSnapshot).take(3).toList() : <DoorModel>[];
+        final openedDoors = snapshot.hasData
+            ? snapshot.data!.docs.map(DoorModel.fromSnapshot).toList()
+            : <DoorModel>[];
+        final openedGroups = DoorModel.groupOpenedByLocationType(openedDoors);
+        final mallOpened = openedGroups['MALL'] ?? const <DoorModel>[];
+        final hyperOpened = openedGroups['HYPER'] ?? const <DoorModel>[];
+        final openedDoorCount = openedDoors.length;
 
         return CustomScrollView(
           slivers: [
@@ -114,7 +125,21 @@ class HomePage extends StatelessWidget {
               GlassCard(padding: const EdgeInsets.fromLTRB(14, 14, 14, 12), color: const Color(0xFFFDFEFF), child: Column(children: [
                 Row(children: [const Icon(Icons.door_front_door_outlined, color: Color(0xFF2F5596), size: 28), const SizedBox(width: 8), const Expanded(child: Text('Doors Currently Opened', style: TextStyle(color: Color(0xFF2A3A52), fontWeight: FontWeight.w900, fontSize: 16))), Text('$openedDoorCount', style: const TextStyle(color: Color(0xFF2F5596), fontWeight: FontWeight.w900, fontSize: 30))]),
                 const SizedBox(height: 10),
-                if (openedDoors.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('No opened doors', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700))) else ...openedDoors.map((door) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _OpenedDoorTile(door: door))),
+                if (openedDoorCount == 0)
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('No opened doors', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700)))
+                else ...[
+                  _OpenedGroupHeader(title: 'MALL', count: mallOpened.length),
+                  if (mallOpened.isEmpty)
+                    const Padding(padding: EdgeInsets.fromLTRB(4, 4, 4, 10), child: Text('No opened MALL doors', style: TextStyle(color: AppColors.muted, fontSize: 12)))
+                  else
+                    ...mallOpened.map((door) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _OpenedDoorTile(door: door))),
+                  const SizedBox(height: 4),
+                  _OpenedGroupHeader(title: 'HYPER', count: hyperOpened.length),
+                  if (hyperOpened.isEmpty)
+                    const Padding(padding: EdgeInsets.fromLTRB(4, 4, 4, 2), child: Text('No opened HYPER doors', style: TextStyle(color: AppColors.muted, fontSize: 12)))
+                  else
+                    ...hyperOpened.map((door) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _OpenedDoorTile(door: door))),
+                ],
               ])),
               const SizedBox(height: 14),
               Row(children: [
@@ -135,19 +160,26 @@ class HomePage extends StatelessWidget {
   }
 
   String _formatHomeDate(DateTime value) {
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final hour = value.hour % 12 == 0 ? 12 : value.hour % 12;
-    final minute = value.minute.toString().padLeft(2, '0');
-    final period = value.hour >= 12 ? 'PM' : 'AM';
-    return '${weekdays[value.weekday - 1]}, ${value.day.toString().padLeft(2, '0')} ${months[value.month - 1]} ${value.year}  $hour:$minute $period';
+    final local = value.toUtc().add(const Duration(hours: 8));
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '$day/$month/${local.year}  $hour:$minute';
   }
 }
 
-class EventLogPage extends StatelessWidget {
+class EventLogPage extends StatefulWidget {
   const EventLogPage({super.key, required this.profile});
 
   final UserProfile profile;
+
+  @override
+  State<EventLogPage> createState() => _EventLogPageState();
+}
+
+class _EventLogPageState extends State<EventLogPage> {
+  DateTime? _selectedDate;
 
   @override
   Widget build(BuildContext context) {
@@ -156,74 +188,224 @@ class EventLogPage extends StatelessWidget {
         .orderBy('timestamp', descending: true);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Event Log')),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: query.snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return EmptyState(icon: Icons.cloud_off_outlined, title: 'Unable to load event log', message: snapshot.error.toString());
-          if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-          final docs = snapshot.data!.docs;
-          if (docs.isEmpty) return const EmptyState(icon: Icons.event_note_outlined, title: 'No events', message: 'Door status changes will appear here.');
+      appBar: AppBar(
+        title: const Text('Event Log'),
+        actions: [
+          IconButton(
+            tooltip: _selectedDate == null ? 'Filter by date' : 'Date: ${_formatDate(_selectedDate!)}',
+            icon: const Icon(Icons.calendar_month_outlined),
+            onPressed: _pickDate,
+          ),
+          IconButton(
+            tooltip: 'Download Excel',
+            icon: const Icon(Icons.download_rounded),
+            onPressed: () => _exportExcel(context),
+          ),
+        ],
+      ),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          child: Row(children: [
+            Expanded(child: OutlinedButton.icon(
+              onPressed: _pickDate,
+              icon: const Icon(Icons.calendar_today_rounded, size: 18),
+              label: Text(_selectedDate == null ? 'All dates' : _formatDate(_selectedDate!)),
+            )),
+            if (_selectedDate != null) ...[
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Clear date filter',
+                onPressed: () => setState(() => _selectedDate = null),
+                icon: const Icon(Icons.clear_rounded),
+              ),
+            ],
+          ]),
+        ),
+        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: query.snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return EmptyState(icon: Icons.cloud_off_outlined, title: 'Unable to load event log', message: snapshot.error.toString());
+            if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+            var docs = snapshot.data!.docs;
+            if (_selectedDate != null) {
+              docs = docs.where((doc) {
+                final timestamp = doc.data()['timestamp'];
+                if (timestamp is! Timestamp) return false;
+                final local = timestamp.toDate().toUtc().add(const Duration(hours: 8));
+                return local.year == _selectedDate!.year &&
+                    local.month == _selectedDate!.month &&
+                    local.day == _selectedDate!.day;
+              }).toList();
+            }
+            if (docs.isEmpty) return const EmptyState(icon: Icons.event_note_outlined, title: 'No events', message: 'No door events match this date.');
 
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: docs.length,
-            itemBuilder: (context, index) {
-              final data = docs[index].data();
-              final status = data['new_status'] as String? ?? '';
-              final timestamp = data['timestamp'];
-              final qrId = data['qr_id'] as String? ?? '';
-              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Column(children: [Container(width: 12, height: 12, decoration: BoxDecoration(color: status == 'opened' ? AppColors.opened : AppColors.closed, shape: BoxShape.circle)), if (index != docs.length - 1) Container(width: 2, height: 88, color: AppColors.border)]),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(children: [
-                            Expanded(
-                              child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                                future: qrId.isEmpty
-                                    ? null
-                                    : FirebaseFirestore.instance.collection('doors').doc(qrId).get(),
-                                builder: (context, doorSnapshot) {
-                                  var title = 'Door';
-                                  if (doorSnapshot.connectionState == ConnectionState.done &&
-                                      doorSnapshot.hasData &&
-                                      doorSnapshot.data!.exists) {
-                                    title = doorSnapshot.data!.data()?['location'] as String? ?? 'Door';
-                                  }
-                                  return Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900));
-                                },
+            return ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: docs.length,
+              itemBuilder: (context, index) {
+                final data = docs[index].data();
+                final status = data['new_status'] as String? ?? '';
+                final timestamp = data['timestamp'];
+                final qrId = data['qr_id'] as String? ?? '';
+                return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Column(children: [Container(width: 12, height: 12, decoration: BoxDecoration(color: status == 'opened' ? AppColors.opened : AppColors.closed, shape: BoxShape.circle)), if (index != docs.length - 1) Container(width: 2, height: 88, color: AppColors.border)]),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Expanded(
+                                child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                                  future: qrId.isEmpty
+                                      ? null
+                                      : FirebaseFirestore.instance.collection('doors').doc(qrId).get(),
+                                  builder: (context, doorSnapshot) {
+                                    var title = 'Door';
+                                    if (doorSnapshot.connectionState == ConnectionState.done &&
+                                        doorSnapshot.hasData &&
+                                        doorSnapshot.data!.exists) {
+                                      title = doorSnapshot.data!.data()?['location'] as String? ?? 'Door';
+                                    }
+                                    return Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900));
+                                  },
+                                ),
                               ),
-                            ),
-                            StatusBadge(status: status, compact: true),
-                          ]),
-                          const SizedBox(height: 8),
-                          Text('${data['previous_status']} → ${data['new_status']}', style: const TextStyle(color: AppColors.muted)),
-                          const SizedBox(height: 6),
-                          Text('${data['user_name'] ?? ''} • ${data['user_badge'] ?? ''}', style: const TextStyle(fontSize: 12)),
-                          if (timestamp is Timestamp) ...[const SizedBox(height: 6), Text(_format(timestamp.toDate()), style: const TextStyle(fontSize: 12, color: AppColors.muted))],
-                        ],
+                              StatusBadge(status: status, compact: true),
+                            ]),
+                            const SizedBox(height: 8),
+                            Text('${data['previous_status']} → ${data['new_status']}', style: const TextStyle(color: AppColors.muted)),
+                            const SizedBox(height: 6),
+                            Text('${data['user_name'] ?? ''} • ${data['user_badge'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                            if (timestamp is Timestamp) ...[const SizedBox(height: 6), Text(_format(timestamp.toDate()), style: const TextStyle(fontSize: 12, color: AppColors.muted))],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ]);
-            },
-          );
-        },
-      ),
+                ]);
+              },
+            );
+          },
+        )),
+      ]),
     );
   }
 
   String _format(DateTime value) {
-    final hour = value.hour.toString().padLeft(2, '0');
-    final minute = value.minute.toString().padLeft(2, '0');
-    return '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}  $hour:$minute';
+    final local = value.toUtc().add(const Duration(hours: 8));
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}  $hour:$minute';
+  }
+
+  Future<void> _exportExcel(BuildContext context) async {
+    try {
+      final history = await FirebaseFirestore.instance
+          .collection('door_history')
+          .orderBy('timestamp')
+          .get();
+
+      final events = <HistoryEvent>[];
+      for (final doc in history.docs) {
+        final data = doc.data();
+        final qrId = data['qr_id'] as String? ?? '';
+        String location = '';
+        String doorId = data['door_id'] as String? ?? '';
+        String zone = '';
+
+        if (qrId.isNotEmpty) {
+          final door = await FirebaseFirestore.instance.collection('doors').doc(qrId).get();
+          if (door.exists) {
+            final doorData = door.data() ?? const <String, dynamic>{};
+            location = doorData['location'] as String? ?? '';
+            doorId = doorData['door_id'] as String? ?? doorId;
+            zone = doorData['zone'] as String? ?? '';
+          }
+        }
+
+        final timestamp = data['timestamp'];
+        if (timestamp is! Timestamp) continue;
+        final eventTime = timestamp.toDate();
+        if (_selectedDate != null) {
+          final local = eventTime.toUtc().add(const Duration(hours: 8));
+          if (local.year != _selectedDate!.year ||
+              local.month != _selectedDate!.month ||
+              local.day != _selectedDate!.day) {
+            continue;
+          }
+        }
+        events.add(HistoryEvent(
+          status: data['new_status'] as String? ?? '',
+          timestamp: eventTime,
+          doorKey: qrId,
+          doorId: doorId,
+          location: location,
+          zone: zone,
+          userName: data['user_name'] as String? ?? '',
+        ));
+      }
+
+      final sessions = matchDoorSessions(events);
+      final bytes = Uint8List.fromList(buildEventHistoryXlsx(sessions));
+
+      final exportDate = _selectedDate ?? DateTime.now().toUtc().add(const Duration(hours: 8));
+      final day = exportDate.day.toString().padLeft(2, '0');
+      final month = exportDate.month.toString().padLeft(2, '0');
+      final fileName = 'SSC_Event_History_$day-$month-${exportDate.year}.xlsx';
+
+      if (Platform.isAndroid) {
+        const channel = MethodChannel('ssc/downloads');
+        await channel.invokeMethod<String>('saveDownload', {
+          'fileName': fileName,
+          'bytes': bytes,
+        });
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Downloaded to Android Downloads: $fileName')));
+        return;
+      }
+
+      late Directory directory;
+      if (Platform.isWindows) {
+        final userProfile = Platform.environment['USERPROFILE'];
+        directory = Directory('${userProfile ?? r'C:\Users'}${Platform.pathSeparator}Downloads');
+      } else if (Platform.isMacOS || Platform.isLinux) {
+        final home = Platform.environment['HOME'];
+        directory = Directory('${home ?? ''}${Platform.pathSeparator}Downloads');
+      } else {
+        directory = await getTemporaryDirectory();
+      }
+
+      if (!await directory.exists()) await directory.create(recursive: true);
+      final file = File('${directory.path}${Platform.pathSeparator}$fileName');
+      await file.writeAsBytes(bytes, flush: true);
+
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Downloaded: ${file.path}')));
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to export Excel: $error')));
+    }
+  }
+
+  String _formatDate(DateTime value) {
+    final day = value.day.toString().padLeft(2, '0');
+    final month = value.month.toString().padLeft(2, '0');
+    return '$day/$month/${value.year}';
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null) setState(() => _selectedDate = picked);
   }
 }
 
@@ -528,11 +710,37 @@ class _OpenedDoorTile extends StatelessWidget {
           child: Row(children: [
             Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xFFD5E2F2).withValues(alpha: 0.72), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withValues(alpha: 0.75))), child: const Icon(Icons.apartment_rounded, color: Color(0xFF3D638F))),
             const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(door.location.isEmpty ? 'Unnamed door' : door.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF2A3A52), fontWeight: FontWeight.w900, fontSize: 13)), const SizedBox(height: 4), Text(door.isHyper ? 'Hypermarket' : 'Mall', style: const TextStyle(color: Color(0xFF6E7A8D), fontWeight: FontWeight.w700, fontSize: 11))])),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(door.location.isEmpty ? 'Unnamed door' : door.location, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF2A3A52), fontWeight: FontWeight.w900, fontSize: 13)),
+              const SizedBox(height: 3),
+              Text('Door ID: ${door.doorId.isEmpty ? '-' : door.doorId}', style: const TextStyle(color: Color(0xFF6E7A8D), fontWeight: FontWeight.w700, fontSize: 11)),
+              const SizedBox(height: 3),
+              FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(future: door.lastHistoryId.isEmpty ? null : FirebaseFirestore.instance.collection('door_history').doc(door.lastHistoryId).get(), builder: (context, historySnapshot) {final data = historySnapshot.data?.data(); final timestamp = data?['timestamp']; final name = data?['user_name'] as String? ?? ''; if (timestamp is Timestamp) return Text('Opened ${_formatMalaysiaTime(timestamp.toDate())}${name.isEmpty ? '' : ' • Opening By: $name'}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.opened, fontWeight: FontWeight.w800, fontSize: 11)); return const Text('Opening details unavailable', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w700, fontSize: 11));})])),
             const StatusBadge(status: 'opened', compact: true),
           ]),
         ),
       ),
+    );
+  }
+}
+
+class _OpenedGroupHeader extends StatelessWidget {
+  const _OpenedGroupHeader({required this.title, required this.count});
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.text))),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(color: AppColors.lavender, borderRadius: BorderRadius.circular(10)),
+          child: Text('$count', style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.navyDark)),
+        ),
+      ]),
     );
   }
 }
@@ -593,4 +801,11 @@ class _HomeShortcut extends StatelessWidget {
       ),
     );
   }
+}
+
+String _formatMalaysiaTime(DateTime value) {
+  final local = value.toUtc().add(const Duration(hours: 8));
+  final hour = local.hour.toString().padLeft(2, '0');
+  final minute = local.minute.toString().padLeft(2, '0');
+  return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} $hour:$minute';
 }

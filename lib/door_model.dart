@@ -12,6 +12,7 @@ class DoorModel {
     required this.doorGroup,
     required this.status,
     required this.active,
+    required this.lastHistoryId,
     required this.importedAt,
   });
 
@@ -25,6 +26,7 @@ class DoorModel {
   final String doorGroup;
   final String status;
   final bool active;
+  final String lastHistoryId;
   final Timestamp? importedAt;
 
   factory DoorModel.fromSnapshot(
@@ -43,6 +45,7 @@ class DoorModel {
       doorGroup: data['door_group'] as String? ?? '',
       status: data['status'] as String? ?? 'closed',
       active: data['active'] as bool? ?? false,
+      lastHistoryId: data['last_history_id'] as String? ?? '',
       importedAt: data['imported_at'] is Timestamp
           ? data['imported_at'] as Timestamp
           : null,
@@ -50,6 +53,27 @@ class DoorModel {
   }
 
   bool get isOpened => status == 'opened';
+
+  static List<DoorModel> openedForLocationType(
+    Iterable<DoorModel> doors,
+    String locationType,
+  ) {
+    final normalized = locationType.toLowerCase();
+    return doors
+        .where((door) => door.isOpened && door.active)
+        .where((door) => door.effectiveLocationType == normalized)
+        .toList();
+  }
+
+  static Map<String, List<DoorModel>> groupOpenedByLocationType(
+    Iterable<DoorModel> doors,
+  ) {
+    final opened = doors.where((door) => door.isOpened && door.active).toList();
+    return {
+      'MALL': openedForLocationType(opened, 'mall'),
+      'HYPER': openedForLocationType(opened, 'hyper'),
+    };
+  }
 
   static const Set<String> approvedHyperQrIds = {
     'SSC-D0022',

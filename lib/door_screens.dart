@@ -35,13 +35,10 @@ class DoorCollectionPage extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final doors = snapshot.data!.docs
+          final allOpened = snapshot.data!.docs
               .map(DoorModel.fromSnapshot)
-              .where((door) =>
-                  door.effectiveLocationType == locationType &&
-                  door.level.isNotEmpty &&
-                  door.doorGroup.isNotEmpty)
               .toList();
+          final doors = DoorModel.openedForLocationType(allOpened, locationType);
 
           if (doors.isEmpty) {
             return EmptyState(
@@ -51,54 +48,18 @@ class DoorCollectionPage extends StatelessWidget {
             );
           }
 
-          final grouped = <String, Map<String, List<DoorModel>>>{};
-          for (final door in doors) {
-            grouped
-                .putIfAbsent(door.level, () => {})
-                .putIfAbsent(door.doorGroup, () => [])
-                .add(door);
-          }
-
-          final levelOrder = category == 'HYPER'
-              ? const ['BASEMENT 2', 'BASEMENT 1', 'SPACE LV3']
-              : null;
-          final levels = levelOrder == null
-              ? grouped.keys.toList()
-              : [
-                  for (final level in levelOrder)
-                    if (grouped.containsKey(level)) level,
-                  for (final level in grouped.keys)
-                    if (!levelOrder.contains(level)) level,
-                ];
+          doors.sort((a, b) => a.location.compareTo(b.location));
 
           return Column(
             children: [
               Expanded(
-                child: ListView(
+                child: ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  children: [
-                    for (final level in levels) ...[
-                      SectionHeader(title: level),
-                      const SizedBox(height: 10),
-                      for (final entry in grouped[level]!.entries) ...[
-                        Text(
-                          entry.key,
-                          style: const TextStyle(
-                            color: AppColors.muted,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ...entry.value.map((door) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: _DoorCard(door: door, profile: profile),
-                            )),
-                        const SizedBox(height: 8),
-                      ],
-                      const SizedBox(height: 14),
-                    ],
-                  ],
+                  itemCount: doors.length,
+                  itemBuilder: (context, index) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _DoorCard(door: doors[index], profile: profile),
+                  ),
                 ),
               ),
               Container(
@@ -128,30 +89,45 @@ class _DoorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => DoorDetailsPage(door: door, profile: profile)));
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(color: AppColors.openedSoft, borderRadius: BorderRadius.circular(14)),
-                child: const Icon(Icons.door_front_door_outlined, color: AppColors.opened),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(door.location, style: const TextStyle(fontWeight: FontWeight.w800)),
-              ),
-              const StatusBadge(status: 'opened', compact: true),
-              const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
-            ],
-          ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(color: AppColors.openedSoft, borderRadius: BorderRadius.circular(14)),
+              child: const Icon(Icons.door_front_door_outlined, color: AppColors.opened),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(door.location, style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text('Door ID: ${door.doorId.isEmpty ? '-' : door.doorId}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                const SizedBox(height: 4),
+                FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  future: door.lastHistoryId.isEmpty
+                      ? null
+                      : FirebaseFirestore.instance.collection('door_history').doc(door.lastHistoryId).get(),
+                  builder: (context, snapshot) {
+                    final data = snapshot.data?.data();
+                    final timestamp = data?['timestamp'];
+                    final name = data?['user_name'] as String? ?? '';
+                    if (timestamp is! Timestamp) {
+                      return const Text('Opening details unavailable', style: TextStyle(color: AppColors.muted, fontSize: 12));
+                    }
+                    final local = timestamp.toDate().toUtc().add(const Duration(hours: 8));
+                    final date = '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+                    final time = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                    return Text('Opened $date $time${name.isEmpty ? '' : ' • Opening By: $name'}', style: const TextStyle(color: AppColors.opened, fontWeight: FontWeight.w700, fontSize: 12));
+                  },
+                ),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            const StatusBadge(status: 'opened', compact: true),
+          ],
         ),
       ),
     );
@@ -315,7 +291,7 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
   }
 
   String _formatTimestamp(Timestamp timestamp) {
-    final date = timestamp.toDate();
+    final date = timestamp.toDate().toUtc().add(const Duration(hours: 8));
     final hour = date.hour.toString().padLeft(2, '0');
     final minute = date.minute.toString().padLeft(2, '0');
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}  $hour:$minute';
