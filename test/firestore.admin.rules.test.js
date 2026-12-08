@@ -18,7 +18,7 @@ const {
 } = require('firebase/firestore');
 
 let testEnv;
-const rules = readFileSync('firestore.rules.proposed', 'utf8');
+const rules = readFileSync('firestore.rules', 'utf8');
 
 before(async function () {
   testEnv = await initializeTestEnvironment({

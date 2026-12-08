@@ -1,0 +1,421 @@
+{
+  "projectId": "ssc-door-openclose",
+  "mode": "read-only-dry-run",
+  "generatedAt": "2026-12-08T03:46:20.614Z",
+  "liveDoorCount": 131,
+  "totals": {
+    "escalator": 18,
+    "exactLift": 0,
+    "mallLiftVariants": 37,
+    "l1LiftVariants": 6,
+    "excludedHyperLift": 5
+  },
+  "exactLiftLocations": [
+    {
+      "location": "L1 PL1,2",
+      "matched": false,
+      "recordCount": 0
+    },
+    {
+      "location": "L1 PL3,4",
+      "matched": false,
+      "recordCount": 0
+    },
+    {
+      "location": "L1 PL5,6",
+      "matched": false,
+      "recordCount": 0
+    },
+    {
+      "location": "L1 PL7,8",
+      "matched": false,
+      "recordCount": 0
+    },
+    {
+      "location": "L1 PL9,10,11",
+      "matched": false,
+      "recordCount": 0
+    },
+    {
+      "location": "L1 SL1",
+      "matched": false,
+      "recordCount": 0
+    },
+    {
+      "location": "L1 SL2,3",
+      "matched": false,
+      "recordCount": 0
+    },
+    {
+      "location": "L1 SL4,5",
+      "matched": false,
+      "recordCount": 0
+    },
+    {
+      "location": "L1 SL6,7",
+      "matched": false,
+      "recordCount": 0
+    }
+  ],
+  "escalator": [
+    {
+      "documentId": "SSC-D0008",
+      "qrId": "SSC-D0008",
+      "doorId": "186",
+      "location": "B2 ROLLER SHUTTER ESCALATOR NEAR LIFT PL7,8 AREA",
+      "zone": "ZONE C",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0010",
+      "qrId": "SSC-D0010",
+      "doorId": "119",
+      "location": "B2 ROLLER SHUTTER ESCALATOR NEAR LIFT PL7,8 AREA",
+      "zone": "ZONE C",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0019",
+      "qrId": "SSC-D0019",
+      "doorId": "23C",
+      "location": "B2 DOOR ESCALATOR LIFT PL7,8",
+      "zone": "ZONE C",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0020",
+      "qrId": "SSC-D0020",
+      "doorId": "24C",
+      "location": "B2 DOOR ESCALATOR LIFT PL7,8",
+      "zone": "ZONE C",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0055",
+      "qrId": "SSC-D0055",
+      "doorId": "SLIDING DOOR",
+      "location": "L1 LEFT / RIGHT SLIDING DOOR ESCALATOR SILANG",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0087",
+      "qrId": "SSC-D0087",
+      "doorId": "122",
+      "location": "L4 ROLLER SHUTTER ESCALATOR L4A TO HOTEL ATRIUM AREA",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0092",
+      "qrId": "SSC-D0092",
+      "doorId": "6A",
+      "location": "L4 MALL GLASSDOOR FROM CARPARK TO ESCALATOR SILANG",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0095",
+      "qrId": "SSC-D0095",
+      "doorId": "143",
+      "location": "L5 ROLLER SHUTTER ESCALATOR SILANG (RIGHT)",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0097",
+      "qrId": "SSC-D0097",
+      "doorId": "116",
+      "location": "L5 ROLLER SHUTTER ESCALATOR SILANG (LEFT)",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0103",
+      "qrId": "SSC-D0103",
+      "doorId": "4A",
+      "location": "L5 MALL GLASSDOOR ESCALATOR SILANG TO CARPARK RIGHT",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0104",
+      "qrId": "SSC-D0104",
+      "doorId": "5A",
+      "location": "L5 MALL GLASSDOOR ESCALATOR SILANG TO CARPARK LEFT",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0109",
+      "qrId": "SSC-D0109",
+      "doorId": "272",
+      "location": "L6 ROLLER SHUTTER ESCALATOR SILANG (RIGHT)",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0110",
+      "qrId": "SSC-D0110",
+      "doorId": "367",
+      "location": "L6 ROLLER SHUTTER ESCALATOR SILANG (LEFT)",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0116",
+      "qrId": "SSC-D0116",
+      "doorId": "4A",
+      "location": "L6 GLASSDOOR ESCALATOR SILANG (RIGHT)",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0117",
+      "qrId": "SSC-D0117",
+      "doorId": "5A",
+      "location": "L6 GLASSDOOR ESCALATOR SILANG (LEFT)",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0121",
+      "qrId": "SSC-D0121",
+      "doorId": "177",
+      "location": "L7 ROLLER SHUTTER ESCALATOR SILANG (RIGHT)",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0122",
+      "qrId": "SSC-D0122",
+      "doorId": "168",
+      "location": "L7 ROLLER SHUTTER MALL ESCALATOR SILANG (CENTER)",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0123",
+      "qrId": "SSC-D0123",
+      "doorId": "129",
+      "location": "L7 ROLLER SHUTTER MALL ESCALATOR SILANG(LEFT)",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    }
+  ],
+  "exactLift": [],
+  "l1LiftVariants": [
+    {
+      "documentId": "SSC-D0049",
+      "qrId": "SSC-D0049",
+      "doorId": "118",
+      "location": "L1 ROLLER SHUTTER WELNESS LIFT LOBBY",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0053",
+      "qrId": "SSC-D0053",
+      "doorId": "6A",
+      "location": "L1 GLASS DOOR INSIDE LIFT PL1&PL2 AREA",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0054",
+      "qrId": "SSC-D0054",
+      "doorId": "7A",
+      "location": "L1 GLASS DOOR OUTSIDE LIFT PL1&PL2 AREA",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0059",
+      "qrId": "SSC-D0059",
+      "doorId": "32B",
+      "location": "L1 WELLNESS GLASSDOOR TO LIFT LOBBY",
+      "zone": "ZONE B",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0063",
+      "qrId": "SSC-D0063",
+      "doorId": "69C",
+      "location": "L1 ENTRANCE GLASSDOOR LIFT PL5&PL6 AREA",
+      "zone": "ZONE C",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0064",
+      "qrId": "SSC-D0064",
+      "doorId": "33A",
+      "location": "L1 ENTRANCE GLASSDOOR LIFT PL3&PL4 AREA",
+      "zone": "ZONE C",
+      "level": "",
+      "doorGroup": "",
+      "locationType": null,
+      "status": "closed",
+      "active": true
+    }
+  ],
+  "excludedHyperLift": [
+    {
+      "documentId": "SSC-D0027",
+      "qrId": "SSC-D0027",
+      "doorId": "214",
+      "location": "B2 HYPER ROLLER SHUTTER HYPER INFRONT S/L LIFT AREA",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": "hyper",
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0029",
+      "qrId": "SSC-D0029",
+      "doorId": "060",
+      "location": "B2 HYPER ROLLER SHUTTER HYPER LIFT SL8",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": "hyper",
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0031",
+      "qrId": "SSC-D0031",
+      "doorId": "DOOR",
+      "location": "B2 HYPER DOOR CHECKPOINT TO LIFT ML 1-ML 4",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": "hyper",
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0045",
+      "qrId": "SSC-D0045",
+      "doorId": "315",
+      "location": "B1 ROLLER SHUTTER LOADING BAY HYPERMARKET TO M/L LIFT",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": "hyper",
+      "status": "closed",
+      "active": true
+    },
+    {
+      "documentId": "SSC-D0078",
+      "qrId": "SSC-D0078",
+      "doorId": "31A",
+      "location": "L3 DOOR FROM WELLNESS LIFT LOBBY ML TO SPACE LV3",
+      "zone": "ZONE A",
+      "level": "",
+      "doorGroup": "",
+      "locationType": "hyper",
+      "status": "closed",
+      "active": true
+    }
+  ],
+  "safeguards": {
+    "qrMatchesDocumentId": true,
+    "noEscalatorHyper": true,
+    "noLiftHyper": true,
+    "noLiveChangesMade": true
+  }
+}

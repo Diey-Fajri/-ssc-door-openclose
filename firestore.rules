@@ -95,6 +95,10 @@ service cloud.firestore {
           && request.resource.data.level is string
           && request.resource.data.door_group is string
           && request.resource.data.active is bool
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'qr_id', 'door_id', 'location', 'zone', 'location_type',
+            'level', 'door_group', 'active', 'last_admin_audit_id'
+          ])
           && auditId is string
           && auditAfter.data.admin_uid == request.auth.uid
           && auditAfter.data.action == 'update_door'

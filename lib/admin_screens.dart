@@ -155,7 +155,11 @@ class _DoorEditorSheetState extends State<DoorEditorSheet> {
     _zone = TextEditingController(text: door?.zone ?? '');
     _level = TextEditingController(text: door?.level ?? '');
     _doorGroup = TextEditingController(text: door?.doorGroup ?? '');
-    _locationType = door?.locationType ?? 'mall';
+    _locationType = door == null
+        ? 'mall'
+        : (door.locationType == 'mall' || door.locationType == 'hyper'
+            ? door.locationType
+            : door.effectiveLocationType);
     _active = door?.active ?? true;
   }
 
@@ -331,8 +335,11 @@ class _DoorEditorSheetState extends State<DoorEditorSheet> {
       );
     } catch (error) {
       if (!mounted) return;
+      final message = error is FirebaseException && error.code == 'permission-denied'
+          ? 'Permission denied. Confirm this account is the active SSC DoorGuard administrator, then retry.'
+          : error.toString();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString())),
+        SnackBar(content: Text(message)),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

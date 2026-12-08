@@ -1,56 +1,125 @@
-import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssc_door_openclose/door_model.dart';
 import 'package:ssc_door_openclose/event_history_report.dart';
 
 void main() {
-  test('matches openings and closings into separate sessions', () {
+  test('matches multiple openings and closings into separate cycles', () {
     final events = <HistoryEvent>[
-      HistoryEvent(status: 'opened', timestamp: DateTime.utc(2026, 1, 1, 2), doorKey: 'QR1', doorId: 'D1', location: 'Main Entrance', zone: 'A', userName: 'Ali'),
-      HistoryEvent(status: 'closed', timestamp: DateTime.utc(2026, 1, 1, 3), doorKey: 'QR1', doorId: 'D1', location: 'Main Entrance', zone: 'A', userName: 'Ben'),
-      HistoryEvent(status: 'opened', timestamp: DateTime.utc(2026, 1, 1, 4), doorKey: 'QR1', doorId: 'D1', location: 'Main Entrance', zone: 'A', userName: 'Chong'),
-      HistoryEvent(status: 'closed', timestamp: DateTime.utc(2026, 1, 1, 5), doorKey: 'QR1', doorId: 'D1', location: 'Main Entrance', zone: 'A', userName: 'Devi'),
+      HistoryEvent(
+        status: 'opened',
+        timestamp: DateTime.utc(2026, 1, 1, 2),
+        doorKey: 'QR1',
+        doorId: 'D1',
+        location: 'Main Entrance',
+        zone: 'A',
+        userName: 'Ali',
+        badgeId: 'B1',
+      ),
+      HistoryEvent(
+        status: 'closed',
+        timestamp: DateTime.utc(2026, 1, 1, 3),
+        doorKey: 'QR1',
+        doorId: 'D1',
+        location: 'Main Entrance',
+        zone: 'A',
+        userName: 'Ben',
+        badgeId: 'B2',
+      ),
+      HistoryEvent(
+        status: 'opened',
+        timestamp: DateTime.utc(2026, 1, 1, 4),
+        doorKey: 'QR1',
+        doorId: 'D1',
+        location: 'Main Entrance',
+        zone: 'A',
+        userName: 'Chong',
+        badgeId: 'B3',
+      ),
+      HistoryEvent(
+        status: 'closed',
+        timestamp: DateTime.utc(2026, 1, 1, 5),
+        doorKey: 'QR1',
+        doorId: 'D1',
+        location: 'Main Entrance',
+        zone: 'A',
+        userName: 'Devi',
+        badgeId: 'B4',
+      ),
     ];
 
-    final sessions = matchDoorSessions(events);
-    expect(sessions, hasLength(2));
-    expect(sessions[0].closingBy, 'Devi');
-    expect(sessions[1].closingBy, 'Ben');
+    final cycles = eventLogCycles(events);
+    expect(cycles, hasLength(2));
+    expect(cycles.first.openingBy, 'Chong');
+    expect(cycles.first.openingBadge, 'B3');
+    expect(cycles.first.closingBy, 'Devi');
+    expect(cycles.first.closingBadge, 'B4');
   });
 
-  test('currently opened session has blank closing fields', () {
-    final sessions = matchDoorSessions([
-      HistoryEvent(status: 'opened', timestamp: DateTime.utc(2026, 1, 2, 1), doorKey: 'QR2', doorId: 'D2', location: 'Loading Bay', zone: 'B', userName: 'Sara'),
+  test('still-open cycle leaves closing fields blank', () {
+    final cycles = eventLogCycles([
+      HistoryEvent(
+        status: 'opened',
+        timestamp: DateTime.utc(2026, 1, 2, 1),
+        doorKey: 'QR2',
+        doorId: 'D2',
+        location: 'Loading Bay',
+        zone: 'B',
+        userName: 'Sara',
+        badgeId: 'B5',
+      ),
     ]);
-    expect(sessions, hasLength(1));
-    expect(sessions.first.closingAt, isNull);
-    expect(sessions.first.closingBy, isNull);
+    expect(cycles, hasLength(1));
+    expect(cycles.first.closingAt, isNull);
+    expect(cycles.first.closingBy, isNull);
+    expect(cycles.first.closingBadge, isNull);
   });
 
-  test('XLSX contains exactly the nine required headers', () {
-    final bytes = buildEventHistoryXlsx(const []);
-    expect(bytes, isNotEmpty);
-    expect(eventHistoryHeaders, orderedEquals(['No.', 'Date', 'Location', 'Door ID', 'Time Opening', 'Opening By', 'Time Closing', 'Closing By', 'Zone']));
-
-    final encoded = ascii.decode(bytes, allowInvalid: true);
-    expect(encoded, isNot(contains('Level')));
-  });
-
-  test('Malaysia local time conversion', () {
-    expect(malaysiaDate(DateTime.utc(2026, 1, 1, 17, 30)), '02/01/2026');
-    expect(malaysiaTime(DateTime.utc(2026, 1, 1, 17, 30)), '01:30');
-  });
-
-  test('date and time formatting uses dd/mm/yyyy and 24-hour HH:mm', () {
-    final utc = DateTime.utc(2026, 12, 7, 17, 5);
-    expect(malaysiaDate(utc), '08/12/2026');
-    expect(malaysiaTime(utc), '01:05');
-    expect(malaysiaTime(DateTime.utc(2026, 12, 7, 16, 59)), '00:59');
+  test('opening event is retained as an open cycle', () {
+    final cycles = eventLogCycles([
+      HistoryEvent(
+        status: 'opened',
+        timestamp: DateTime.utc(2026, 1, 2, 1),
+        doorKey: 'QR2',
+        doorId: 'D2',
+        location: 'Loading Bay',
+        zone: 'B',
+        userName: 'Sara',
+        badgeId: 'B5',
+      ),
+    ]);
+    expect(cycles, hasLength(1));
+    expect(cycles.first.openingBy, 'Sara');
   });
 
   test('opened MALL and HYPER doors are grouped by approved QR IDs', () {
-    const mall = DoorModel(documentId: 'M1', qrId: 'SSC-D9999', doorId: 'M-1', location: 'Mall Door', zone: 'A', locationType: 'mall', level: '', doorGroup: '', status: 'opened', active: true, lastHistoryId: '', importedAt: null);
-    const hyper = DoorModel(documentId: 'H1', qrId: 'SSC-D0022', doorId: 'H-1', location: 'Hyper Door', zone: 'B', locationType: 'mall', level: '', doorGroup: '', status: 'opened', active: true, lastHistoryId: '', importedAt: null);
+    const mall = DoorModel(
+      documentId: 'M1',
+      qrId: 'SSC-D9999',
+      doorId: 'M-1',
+      location: 'Mall Door',
+      zone: 'A',
+      locationType: 'mall',
+      level: '',
+      doorGroup: '',
+      status: 'opened',
+      active: true,
+      lastHistoryId: '',
+      importedAt: null,
+    );
+    const hyper = DoorModel(
+      documentId: 'H1',
+      qrId: 'SSC-D0022',
+      doorId: 'H-1',
+      location: 'Hyper Door',
+      zone: 'B',
+      locationType: 'mall',
+      level: '',
+      doorGroup: '',
+      status: 'opened',
+      active: true,
+      lastHistoryId: '',
+      importedAt: null,
+    );
 
     final grouped = DoorModel.groupOpenedByLocationType([mall, hyper]);
     expect(grouped['MALL'], orderedEquals([mall]));
@@ -58,21 +127,107 @@ void main() {
   });
 
   test('closed doors are excluded and one group can be empty', () {
-    const mallOpened = DoorModel(documentId: 'M1', qrId: 'SSC-D9999', doorId: 'M-1', location: 'Mall Door', zone: 'A', locationType: 'mall', level: '', doorGroup: '', status: 'opened', active: true, lastHistoryId: '', importedAt: null);
-    const mallClosed = DoorModel(documentId: 'M2', qrId: 'SSC-D9998', doorId: 'M-2', location: 'Closed Mall Door', zone: 'A', locationType: 'mall', level: '', doorGroup: '', status: 'closed', active: true, lastHistoryId: '', importedAt: null);
+    const mallOpened = DoorModel(
+      documentId: 'M1',
+      qrId: 'SSC-D9999',
+      doorId: 'M-1',
+      location: 'Mall Door',
+      zone: 'A',
+      locationType: 'mall',
+      level: '',
+      doorGroup: '',
+      status: 'opened',
+      active: true,
+      lastHistoryId: '',
+      importedAt: null,
+    );
+    const mallClosed = DoorModel(
+      documentId: 'M2',
+      qrId: 'SSC-D9998',
+      doorId: 'M-2',
+      location: 'Closed Mall Door',
+      zone: 'A',
+      locationType: 'mall',
+      level: '',
+      doorGroup: '',
+      status: 'closed',
+      active: true,
+      lastHistoryId: '',
+      importedAt: null,
+    );
 
-    final grouped = DoorModel.groupOpenedByLocationType([mallOpened, mallClosed]);
+    final grouped = DoorModel.groupOpenedByLocationType([
+      mallOpened,
+      mallClosed,
+    ]);
     expect(grouped['MALL'], hasLength(1));
     expect(grouped['HYPER'], isEmpty);
   });
 
   test('both opened groups can have counts at the same time', () {
-    const mall = DoorModel(documentId: 'M1', qrId: 'SSC-D9999', doorId: 'M-1', location: 'Mall Door', zone: 'A', locationType: 'mall', level: '', doorGroup: '', status: 'opened', active: true, lastHistoryId: '', importedAt: null);
-    const hyper1 = DoorModel(documentId: 'H1', qrId: 'SSC-D0022', doorId: 'H-1', location: 'Hyper Door 1', zone: 'B', locationType: 'hyper', level: '', doorGroup: '', status: 'opened', active: true, lastHistoryId: '', importedAt: null);
-    const hyper2 = DoorModel(documentId: 'H2', qrId: 'SSC-D0023', doorId: 'H-2', location: 'Hyper Door 2', zone: 'B', locationType: 'hyper', level: '', doorGroup: '', status: 'opened', active: true, lastHistoryId: '', importedAt: null);
+    const mall = DoorModel(
+      documentId: 'M1',
+      qrId: 'SSC-D9999',
+      doorId: 'M-1',
+      location: 'Mall Door',
+      zone: 'A',
+      locationType: 'mall',
+      level: '',
+      doorGroup: '',
+      status: 'opened',
+      active: true,
+      lastHistoryId: '',
+      importedAt: null,
+    );
+    const hyper1 = DoorModel(
+      documentId: 'H1',
+      qrId: 'SSC-D0022',
+      doorId: 'H-1',
+      location: 'Hyper Door 1',
+      zone: 'B',
+      locationType: 'hyper',
+      level: '',
+      doorGroup: '',
+      status: 'opened',
+      active: true,
+      lastHistoryId: '',
+      importedAt: null,
+    );
+    const hyper2 = DoorModel(
+      documentId: 'H2',
+      qrId: 'SSC-D0023',
+      doorId: 'H-2',
+      location: 'Hyper Door 2',
+      zone: 'B',
+      locationType: 'hyper',
+      level: '',
+      doorGroup: '',
+      status: 'opened',
+      active: true,
+      lastHistoryId: '',
+      importedAt: null,
+    );
 
     final grouped = DoorModel.groupOpenedByLocationType([mall, hyper1, hyper2]);
     expect(grouped['MALL'], hasLength(1));
     expect(grouped['HYPER'], hasLength(2));
+  });
+
+  test('XLSX contains exactly the final eight cycle headers', () {
+    final bytes = buildEventHistoryXlsx(const []);
+    expect(bytes, isNotEmpty);
+    expect(
+      eventHistoryHeaders,
+      orderedEquals([
+        'Location',
+        'Door ID',
+        'Date @ Time Opening',
+        'Opening By',
+        'Badge',
+        'Date @ Time Closing',
+        'Closing By',
+        'Badge',
+      ]),
+    );
   });
 }

@@ -1,0 +1,295 @@
+{
+  "projectId": "ssc-door-openclose",
+  "mode": "read-only-dry-run",
+  "generatedAt": "2026-12-08T03:54:48.904Z",
+  "dates": [
+    "2026-12-06",
+    "2026-12-07"
+  ],
+  "totals": {
+    "mallDoorsAffected": 68,
+    "hyperDoorsAffected": 28,
+    "openingRecords": 192,
+    "closingRecords": 148,
+    "plans": 340,
+    "existingDeterministicRecords": 0
+  },
+  "scopes": {
+    "hyperDoors": 28,
+    "mallLevel12Doors": 26,
+    "mallEscalatorLiftDoors": 51,
+    "exclusions": [
+      "No duplicate generation",
+      "No door/status updates",
+      "No QR changes"
+    ]
+  },
+  "unmatchedLocations": [
+    {
+      "documentId": "SSC-D0049",
+      "qrId": "SSC-D0049",
+      "location": "L1 ROLLER SHUTTER WELNESS LIFT LOBBY",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0055",
+      "qrId": "SSC-D0055",
+      "location": "L1 LEFT / RIGHT SLIDING DOOR ESCALATOR SILANG",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0059",
+      "qrId": "SSC-D0059",
+      "location": "L1 WELLNESS GLASSDOOR TO LIFT LOBBY",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0087",
+      "qrId": "SSC-D0087",
+      "location": "L4 ROLLER SHUTTER ESCALATOR L4A TO HOTEL ATRIUM AREA",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0092",
+      "qrId": "SSC-D0092",
+      "location": "L4 MALL GLASSDOOR FROM CARPARK TO ESCALATOR SILANG",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0095",
+      "qrId": "SSC-D0095",
+      "location": "L5 ROLLER SHUTTER ESCALATOR SILANG (RIGHT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0097",
+      "qrId": "SSC-D0097",
+      "location": "L5 ROLLER SHUTTER ESCALATOR SILANG (LEFT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0101",
+      "qrId": "SSC-D0101",
+      "location": "L5 ROLLER SHUTTER ENTRANCE FOOD HALL TO LIFT SERVICE APRTMENT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0103",
+      "qrId": "SSC-D0103",
+      "location": "L5 MALL GLASSDOOR ESCALATOR SILANG TO CARPARK RIGHT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0104",
+      "qrId": "SSC-D0104",
+      "location": "L5 MALL GLASSDOOR ESCALATOR SILANG TO CARPARK LEFT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0107",
+      "qrId": "SSC-D0107",
+      "location": "L5 SLIDING DOOR ENTRANCE FOOD HALL TO LIFT SERVICE APRTMENT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0109",
+      "qrId": "SSC-D0109",
+      "location": "L6 ROLLER SHUTTER ESCALATOR SILANG (RIGHT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0110",
+      "qrId": "SSC-D0110",
+      "location": "L6 ROLLER SHUTTER ESCALATOR SILANG (LEFT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0114",
+      "qrId": "SSC-D0114",
+      "location": "L6 ROLLER SHUTTER ENTRANCE MALL TO LIFT SERVICE APARTMENT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0116",
+      "qrId": "SSC-D0116",
+      "location": "L6 GLASSDOOR ESCALATOR SILANG (RIGHT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0117",
+      "qrId": "SSC-D0117",
+      "location": "L6 GLASSDOOR ESCALATOR SILANG (LEFT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0120",
+      "qrId": "SSC-D0120",
+      "location": "L6 SLIDING DOOR ENTRANCE MALL TO LIFT SERVICE APARTMENT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0121",
+      "qrId": "SSC-D0121",
+      "location": "L7 ROLLER SHUTTER ESCALATOR SILANG (RIGHT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0122",
+      "qrId": "SSC-D0122",
+      "location": "L7 ROLLER SHUTTER MALL ESCALATOR SILANG (CENTER)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0123",
+      "qrId": "SSC-D0123",
+      "location": "L7 ROLLER SHUTTER MALL ESCALATOR SILANG(LEFT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0125",
+      "qrId": "SSC-D0125",
+      "location": "L7 ROLLER SHUTTER CENTER COURT MALL TO LIFT LOBBY WELLNESS",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0128",
+      "qrId": "SSC-D0128",
+      "location": "L7 SLIDING DOOR ENTRANCE MALL CENTER COURT TO LIFT LOBBY WELLNESS",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0049",
+      "qrId": "SSC-D0049",
+      "location": "L1 ROLLER SHUTTER WELNESS LIFT LOBBY",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0055",
+      "qrId": "SSC-D0055",
+      "location": "L1 LEFT / RIGHT SLIDING DOOR ESCALATOR SILANG",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0059",
+      "qrId": "SSC-D0059",
+      "location": "L1 WELLNESS GLASSDOOR TO LIFT LOBBY",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0087",
+      "qrId": "SSC-D0087",
+      "location": "L4 ROLLER SHUTTER ESCALATOR L4A TO HOTEL ATRIUM AREA",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0092",
+      "qrId": "SSC-D0092",
+      "location": "L4 MALL GLASSDOOR FROM CARPARK TO ESCALATOR SILANG",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0095",
+      "qrId": "SSC-D0095",
+      "location": "L5 ROLLER SHUTTER ESCALATOR SILANG (RIGHT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0097",
+      "qrId": "SSC-D0097",
+      "location": "L5 ROLLER SHUTTER ESCALATOR SILANG (LEFT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0101",
+      "qrId": "SSC-D0101",
+      "location": "L5 ROLLER SHUTTER ENTRANCE FOOD HALL TO LIFT SERVICE APRTMENT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0103",
+      "qrId": "SSC-D0103",
+      "location": "L5 MALL GLASSDOOR ESCALATOR SILANG TO CARPARK RIGHT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0104",
+      "qrId": "SSC-D0104",
+      "location": "L5 MALL GLASSDOOR ESCALATOR SILANG TO CARPARK LEFT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0107",
+      "qrId": "SSC-D0107",
+      "location": "L5 SLIDING DOOR ENTRANCE FOOD HALL TO LIFT SERVICE APRTMENT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0109",
+      "qrId": "SSC-D0109",
+      "location": "L6 ROLLER SHUTTER ESCALATOR SILANG (RIGHT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0110",
+      "qrId": "SSC-D0110",
+      "location": "L6 ROLLER SHUTTER ESCALATOR SILANG (LEFT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0114",
+      "qrId": "SSC-D0114",
+      "location": "L6 ROLLER SHUTTER ENTRANCE MALL TO LIFT SERVICE APARTMENT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0116",
+      "qrId": "SSC-D0116",
+      "location": "L6 GLASSDOOR ESCALATOR SILANG (RIGHT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0117",
+      "qrId": "SSC-D0117",
+      "location": "L6 GLASSDOOR ESCALATOR SILANG (LEFT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0120",
+      "qrId": "SSC-D0120",
+      "location": "L6 SLIDING DOOR ENTRANCE MALL TO LIFT SERVICE APARTMENT",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0121",
+      "qrId": "SSC-D0121",
+      "location": "L7 ROLLER SHUTTER ESCALATOR SILANG (RIGHT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0122",
+      "qrId": "SSC-D0122",
+      "location": "L7 ROLLER SHUTTER MALL ESCALATOR SILANG (CENTER)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0123",
+      "qrId": "SSC-D0123",
+      "location": "L7 ROLLER SHUTTER MALL ESCALATOR SILANG(LEFT)",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0125",
+      "qrId": "SSC-D0125",
+      "location": "L7 ROLLER SHUTTER CENTER COURT MALL TO LIFT LOBBY WELLNESS",
+      "reason": "Escalator/Lift door has no closing assignment"
+    },
+    {
+      "documentId": "SSC-D0128",
+      "qrId": "SSC-D0128",
+      "location": "L7 SLIDING DOOR ENTRANCE MALL CENTER COURT TO LIFT LOBBY WELLNESS",
+      "reason": "Escalator/Lift door has no closing assignment"
+    }
+  ],
+  "missingUserInfo": [],
+  "blankTimePolicy": "timestamp is null for blank-time records; historical_date and historical_time are used for Excel and UI"
+}

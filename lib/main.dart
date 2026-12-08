@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+﻿import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -27,7 +27,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'SSC Door OpenClose',
+      title: 'SSC DoorGuard',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       home: const AuthGate(),
@@ -164,46 +164,32 @@ class _LoginPageState extends State<LoginPage> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Container(
-                            width: 104,
-                            height: 104,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withValues(alpha: 0.08),
-                              border: Border.all(color: const Color(0xFF8A6CF4), width: 2),
-                              boxShadow: const [BoxShadow(color: Color(0x553B66D9), blurRadius: 24, spreadRadius: 4)],
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(28),
+                            child: Image.asset(
+                              'assets/images/ssc_doorguard_logo.png',
+                              width: 136,
+                              height: 136,
+                              fit: BoxFit.contain,
                             ),
-                            child: const Icon(Icons.security_rounded, size: 58, color: Color(0xFFB7C8FF)),
                           ),
                           const SizedBox(height: 18),
                           const Text(
-                            'SSC',
+                            'SSC DoorGuard',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 52,
+                              fontSize: 38,
                               height: 1,
                               fontWeight: FontWeight.w900,
-                              letterSpacing: 2,
+                              letterSpacing: 1,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          RichText(
-                            textAlign: TextAlign.center,
-                            text: const TextSpan(
-                              children: [
-                                TextSpan(text: 'Door ', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900)),
-                                TextSpan(text: 'Open', style: TextStyle(color: Color(0xFF9B72E8), fontSize: 28, fontWeight: FontWeight.w900)),
-                                TextSpan(text: 'Close', style: TextStyle(color: Color(0xFFD6B4EF), fontSize: 28, fontWeight: FontWeight.w900)),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 10),
                           const Text(
-                            'Monitor  •  Scan  •  Track',
+                            'DOOR OPENING & CLOSING MANAGEMENT SYSTEM',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xFFBCC7DB), fontSize: 16, letterSpacing: 3),
+                            style: TextStyle(color: Color(0xFFBCC7DB), fontSize: 13, letterSpacing: 1.6),
                           ),
                           const SizedBox(height: 40),
                           TextFormField(
@@ -264,7 +250,7 @@ class _LoginPageState extends State<LoginPage> {
                           const Icon(Icons.lock_rounded, color: Color(0xFF8A6CF4), size: 32),
                           const SizedBox(height: 8),
                           const Text(
-                            'SSC Security Control',
+                            'SSC DoorGuard',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: Color(0xFF7F8FB1), fontSize: 16, letterSpacing: 3),
                           ),
@@ -312,7 +298,7 @@ class LoggedInPage extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('SSC Door OpenClose')),
+      appBar: AppBar(title: const Text('SSC DoorGuard')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -435,14 +421,21 @@ class _UserSetupPageState extends State<UserSetupPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Container(
-                        width: 86,
-                        height: 86,
+                        width: 136,
+                        height: 136,
+                        alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withValues(alpha: 0.10),
-                          border: Border.all(color: const Color(0xFF8A6CF4), width: 2),
+                          color: const Color(0xFF8A6CF4).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(
+                            color: const Color(0xFF8A6CF4).withValues(alpha: 0.32),
+                          ),
                         ),
-                        child: const Icon(Icons.person_add_alt_1_rounded, size: 44, color: Colors.white),
+                        child: const Icon(
+                          Icons.lock_rounded,
+                          color: Color(0xFF8A6CF4),
+                          size: 76,
+                        ),
                       ),
                       const SizedBox(height: 20),
                       const Text('USER SETUP', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
@@ -586,7 +579,7 @@ class ProfileErrorPage extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('SSC Door OpenClose')),
+      appBar: AppBar(title: const Text('SSC DoorGuard')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -638,7 +631,7 @@ class FirebaseErrorApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.red),
       ),
       home: Scaffold(
-        appBar: AppBar(title: const Text('SSC Door OpenClose')),
+        appBar: AppBar(title: const Text('SSC DoorGuard')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
