@@ -1,4 +1,4 @@
-﻿import 'admin_config.dart';
+import 'admin_config.dart';
 import 'admin_screens.dart';
 import 'app_theme.dart';
 import 'door_model.dart';
@@ -17,6 +17,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:dio/dio.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_update.dart';
 import 'event_history_report.dart';
@@ -30,8 +31,35 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _index = 0;
+  final MobileScannerController _scannerController = MobileScannerController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeCheckForUpdateOnStart();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scannerController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _scannerController.start();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _scannerController.stop();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,39 +73,45 @@ class _AppShellState extends State<AppShell> {
       if (canMonitor) EventLogPage(profile: widget.profile),
       QrScannerPage(
         profile: widget.profile,
+        controller: _scannerController,
         onDoorStatusChanged: () => setState(() => _index = 0),
       ),
       ProfilePage(profile: widget.profile),
       if (isAdmin) const AdminPage(),
     ];
 
-    final destinations = <NavigationDestination>[
-      const NavigationDestination(
-        icon: Icon(Icons.home_outlined),
-        selectedIcon: Icon(Icons.home_rounded),
+    final navItems = <_ModernNavItem>[
+      const _ModernNavItem(
+        icon: Icons.home_outlined,
+        selectedIcon: Icons.home_rounded,
         label: 'Home',
+        color: Color(0xFF6688C2),
       ),
       if (canMonitor)
-        const NavigationDestination(
-          icon: Icon(Icons.event_note_outlined),
-          selectedIcon: Icon(Icons.event_note_rounded),
+        const _ModernNavItem(
+          icon: Icons.event_note_outlined,
+          selectedIcon: Icons.event_note_rounded,
           label: 'Event',
+          color: Color(0xFF7B55A6),
         ),
-      const NavigationDestination(
-        icon: Icon(Icons.qr_code_scanner_rounded),
-        selectedIcon: Icon(Icons.qr_code_scanner_rounded),
+      const _ModernNavItem(
+        icon: Icons.qr_code_scanner_rounded,
+        selectedIcon: Icons.qr_code_scanner_rounded,
         label: 'Scan',
+        color: Color(0xFF2F5596),
       ),
-      const NavigationDestination(
-        icon: Icon(Icons.person_outline_rounded),
-        selectedIcon: Icon(Icons.person_rounded),
+      const _ModernNavItem(
+        icon: Icons.person_outline_rounded,
+        selectedIcon: Icons.person_rounded,
         label: 'Profile',
+        color: Color(0xFF48A3A3),
       ),
       if (isAdmin)
-        const NavigationDestination(
-          icon: Icon(Icons.admin_panel_settings_outlined),
-          selectedIcon: Icon(Icons.admin_panel_settings_rounded),
+        const _ModernNavItem(
+          icon: Icons.admin_panel_settings_outlined,
+          selectedIcon: Icons.admin_panel_settings_rounded,
           label: 'Admin',
+          color: Color(0xFF8A68B8),
         ),
     ];
 
@@ -88,37 +122,125 @@ class _AppShellState extends State<AppShell> {
           bottom: false,
           child: IndexedStack(index: _index, children: pages),
         ),
-        bottomNavigationBar: Container(
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.88),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: Colors.white),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF7E8BA7).withValues(alpha: 0.14),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(26),
-            child: NavigationBar(
-              height: 70,
-              elevation: 0,
-              backgroundColor: Colors.transparent,
-              indicatorColor: AppColors.lavender.withValues(alpha: 0.75),
-              labelBehavior:
-                  NavigationDestinationLabelBehavior.onlyShowSelected,
-              selectedIndex: _index,
-              onDestinationSelected: (index) => setState(() => _index = index),
-              destinations: destinations,
-            ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: _ModernBottomNavigationBar(
+            selectedIndex: _index,
+            items: navItems,
+            onTap: (index) => setState(() => _index = index),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _maybeCheckForUpdateOnStart() async {
+    if (!mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final lastCheckKey = 'ssc_update_last_check_$uid';
+    final lastNotifiedKey = 'ssc_update_last_notified_$uid';
+    final lastCheck = prefs.getInt(lastCheckKey) ?? 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - lastCheck < const Duration(hours: 24).inMilliseconds) return;
+
+    await prefs.setInt(lastCheckKey, now);
+    try {
+      final update = await fetchAppUpdate();
+      if (!mounted || update == null) return;
+      final packageInfo = await PackageInfo.fromPlatform();
+      if (!mounted || !hasNewerVersion(packageInfo.version, update)) return;
+      if (prefs.getString(lastNotifiedKey) == update.latestVersion) return;
+
+      await prefs.setString(lastNotifiedKey, update.latestVersion);
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('SSC DoorGuard Update'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Current: ${packageInfo.version} (${packageInfo.buildNumber})',
+              ),
+              Text('Latest: ${update.latestVersion}'),
+              if (update.releaseNotes.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(update.releaseNotes),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('LATER'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                _downloadAndOpenUpdate(update, context);
+              },
+              child: const Text('UPDATE NOW'),
+            ),
+          ],
+        ),
+      );
+    } on AppUpdateException {
+      // Silent automatic checks keep the normal app experience unobtrusive.
+    } catch (_) {
+      // Silent automatic checks keep network and parsing failures unobtrusive.
+    }
+  }
+
+  Future<void> _downloadAndOpenUpdate(
+    AppUpdateInfo update,
+    BuildContext callerContext,
+  ) async {
+    if (!Platform.isAndroid) {
+      final uri = Uri.parse(update.apkUrl);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+      return;
+    }
+
+    try {
+      final directory = await getTemporaryDirectory();
+      final apkPath =
+          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.apk';
+      await Dio().download(update.apkUrl, apkPath);
+      if (!mounted) return;
+      final result = await OpenFilex.open(
+        apkPath,
+        type: 'application/vnd.android.package-archive',
+      );
+      if (!mounted) return;
+      if (result.type != ResultType.done) {
+        ScaffoldMessenger.of(callerContext).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to open the Android package installer.'),
+          ),
+        );
+      }
+    } on DioException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(callerContext).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to download the APK: ${error.message ?? error.type.name}',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(callerContext).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to download or open the APK update.'),
+        ),
+      );
+    }
   }
 }
 
@@ -150,194 +272,166 @@ class HomePage extends StatelessWidget {
           slivers: [
             SliverToBoxAdapter(
               child: Container(
-                height: 286,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFF6688C2),
-                      Color(0xFFB8CAE3),
-                      Color(0xFFF2F5FA),
-                    ],
-                  ),
+                margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
                 ),
-                child: Stack(
-                  fit: StackFit.expand,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE1E4E8)),
+                ),
+                child: Row(
                   children: [
-                    CustomPaint(painter: _BuildingSkyPainter()),
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: MediaQuery.paddingOf(context).top + 12,
-                        left: 20,
-                        right: 20,
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F2F4),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFDADDE1)),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.60),
+                      child: const Icon(
+                        Icons.person_outline_rounded,
+                        size: 20,
+                        color: Color(0xFF6F747B),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        profile.name.isEmpty ? 'User' : profile.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF30343A),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 1,
+                      height: 34,
+                      margin: const EdgeInsets.symmetric(horizontal: 10),
+                      color: const Color(0xFFE1E4E8),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _formatHomeDate(now),
+                          style: const TextStyle(
+                            color: Color(0xFF62676E),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.access_time_rounded,
+                              size: 12,
+                              color: Color(0xFF8A8F96),
+                            ),
+                            SizedBox(width: 3),
+                            Text(
+                              'Local time',
+                              style: TextStyle(
+                                color: Color(0xFF8A8F96),
+                                fontSize: 9,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            child: const Icon(
-                              Icons.shield_outlined,
-                              color: Colors.white,
-                              size: 30,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'SSC',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 1,
-                                  ),
-                                ),
-                                Text(
-                                  'Door Opening / Closing',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.84),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const CircleAvatar(
-                                  radius: 13,
-                                  backgroundColor: Color(0xFFCBDDF5),
-                                  child: Icon(
-                                    Icons.person,
-                                    size: 16,
-                                    color: Color(0xFF2D62A0),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  profile.name.isEmpty ? 'User' : profile.name,
-                                  style: const TextStyle(
-                                    color: Color(0xFF2A3A52),
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 18,
-                                  color: Color(0xFF2A3A52),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  GlassCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    color: Colors.white.withValues(alpha: 0.92),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF40A96F),
-                            shape: BoxShape.circle,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _HomeShortcut(
+                          title: 'Mall',
+                          icon: Icons.shopping_bag_rounded,
+                          color: const Color(0xFF656B72),
+                          background: const Color(0xFFF1F2F3),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => DoorCollectionPage(
+                                category: 'MALL',
+                                profile: profile,
+                              ),
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        const Text(
-                          'System Online',
-                          style: TextStyle(
-                            color: Color(0xFF2A3A52),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _HomeShortcut(
+                          title: 'Hyper',
+                          icon: Icons.shopping_cart_rounded,
+                          color: const Color(0xFF656B72),
+                          background: const Color(0xFFECEDEF),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => DoorCollectionPage(
+                                category: 'HYPER',
+                                profile: profile,
+                              ),
+                            ),
                           ),
                         ),
-                        const Spacer(),
-                        Text(
-                          _formatHomeDate(now),
-                          style: const TextStyle(
-                            color: Color(0xFF7A8290),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 10,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.access_time_rounded,
-                          size: 15,
-                          color: Color(0xFF7A8290),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  GlassCard(
+                  const SizedBox(height: 10),
+                  Container(
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-                    color: const Color(0xFFFDFEFF),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFFE1E4E8)),
+                    ),
                     child: Column(
                       children: [
                         Row(
                           children: [
                             const Icon(
                               Icons.door_front_door_outlined,
-                              color: Color(0xFF2F5596),
-                              size: 28,
+                              color: Color(0xFF656B72),
+                              size: 26,
                             ),
                             const SizedBox(width: 8),
                             const Expanded(
                               child: Text(
                                 'Doors Currently Opened',
                                 style: TextStyle(
-                                  color: Color(0xFF2A3A52),
+                                  color: Color(0xFF30343A),
                                   fontWeight: FontWeight.w900,
-                                  fontSize: 16,
+                                  fontSize: 15,
                                 ),
                               ),
                             ),
                             Text(
                               '$openedDoorCount',
                               style: const TextStyle(
-                                color: Color(0xFF2F5596),
+                                color: Color(0xFF656B72),
                                 fontWeight: FontWeight.w900,
-                                fontSize: 30,
+                                fontSize: 28,
                               ),
                             ),
                           ],
@@ -404,66 +498,6 @@ class HomePage extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _HomeShortcut(
-                          title: 'Mall',
-                          icon: Icons.shopping_bag_rounded,
-                          color: const Color(0xFF2F5596),
-                          background: const Color(0xFFF1F6FC),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => DoorCollectionPage(
-                                category: 'MALL',
-                                profile: profile,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _HomeShortcut(
-                          title: 'Hyper',
-                          icon: Icons.shopping_cart_rounded,
-                          color: const Color(0xFF7B55A6),
-                          background: const Color(0xFFF6F1FB),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => DoorCollectionPage(
-                                category: 'HYPER',
-                                profile: profile,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _HomeShortcut(
-                          title: 'Doors',
-                          icon: Icons.meeting_room_rounded,
-                          color: const Color(0xFF2C6675),
-                          background: const Color(0xFFEEF8F6),
-                          onTap: () {
-                            final uid =
-                                FirebaseAuth.instance.currentUser?.uid ?? '';
-                            if (AdminConfig.isAdminUid(uid))
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const AdminPage(),
-                                ),
-                              );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
                 ]),
               ),
             ),
@@ -514,7 +548,7 @@ class _EventLogPageState extends State<EventLogPage> {
             onPressed: _pickDate,
           ),
           IconButton(
-            tooltip: 'Download Excel',
+            tooltip: 'Download Excel / CSV',
             icon: _isExporting
                 ? const SizedBox(
                     width: 22,
@@ -625,74 +659,67 @@ class _EventLogPageState extends State<EventLogPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
+                                  Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 8,
+                                    runSpacing: 8,
                                     children: [
-                                      Expanded(
-                                        child:
-                                            FutureBuilder<
-                                              DocumentSnapshot<
-                                                Map<String, dynamic>
-                                              >
-                                            >(
-                                              future: qrId.isEmpty
-                                                  ? null
-                                                  : FirebaseFirestore.instance
-                                                        .collection('doors')
-                                                        .doc(qrId)
-                                                        .get(),
-                                              builder: (context, doorSnapshot) {
-                                                var title = 'Door';
-                                                if (doorSnapshot
-                                                            .connectionState ==
-                                                        ConnectionState.done &&
-                                                    doorSnapshot.hasData &&
-                                                    doorSnapshot.data!.exists) {
-                                                  title =
-                                                      doorSnapshot.data!
-                                                              .data()?['location']
-                                                          as String? ??
-                                                      'Door';
-                                                }
-                                                return Text(
-                                                  title,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w900,
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                      ),
                                       StatusBadge(
                                         status: status,
                                         compact: true,
                                       ),
+                                      if (timestamp is Timestamp)
+                                        Text(
+                                          _format(timestamp.toDate()),
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.muted,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
                                     ],
                                   ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    '${data['previous_status']} â†’ ${data['new_status']}',
-                                    style: const TextStyle(
-                                      color: AppColors.muted,
-                                    ),
+                                  const SizedBox(height: 10),
+                                  FutureBuilder<
+                                    DocumentSnapshot<Map<String, dynamic>>
+                                  >(
+                                    future: qrId.isEmpty
+                                        ? null
+                                        : FirebaseFirestore.instance
+                                              .collection('doors')
+                                              .doc(qrId)
+                                              .get(),
+                                    builder: (context, doorSnapshot) {
+                                      var location = 'Door';
+                                      if (doorSnapshot.connectionState ==
+                                              ConnectionState.done &&
+                                          doorSnapshot.hasData &&
+                                          doorSnapshot.data!.exists) {
+                                        location =
+                                            doorSnapshot.data!
+                                                    .data()?['location']
+                                                as String? ??
+                                            'Door';
+                                      }
+                                      return Text(
+                                        'Location: $location',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      );
+                                    },
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    '${data['user_name'] ?? ''} â€¢ ${data['user_badge'] ?? ''}',
+                                    'Name: ${data['user_name']?.toString().trim().isNotEmpty == true ? data['user_name'].toString().trim() : '-'}',
                                     style: const TextStyle(fontSize: 12),
                                   ),
-                                  if (timestamp is Timestamp) ...[
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      _format(timestamp.toDate()),
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.muted,
-                                      ),
-                                    ),
-                                  ],
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Badge: ${data['user_badge']?.toString().trim().isNotEmpty == true ? data['user_badge'].toString().trim() : '-'}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
                                 ],
                               ),
                             ),
@@ -828,16 +855,16 @@ class _EventLogPageState extends State<EventLogPage> {
       }
 
       final cycles = eventLogCycles(events);
-      final bytes = Uint8List.fromList(buildEventHistoryXlsx(cycles));
+      final bytes = Uint8List.fromList(buildEventHistoryCsv(cycles));
 
       String fileName;
       if (startDate != null && endDate != null) {
         fileName =
-            'SSC_EventLog_${_fileDate(startDate)}_to_${_fileDate(endDate)}.xlsx';
+            'SSC_EventLog_${_fileDate(startDate)}_to_${_fileDate(endDate)}.csv';
       } else if (latestLimit != null) {
-        fileName = 'SSC_EventLog_Latest_$latestLimit.xlsx';
+        fileName = 'SSC_EventLog_Latest_$latestLimit.csv';
       } else {
-        fileName = 'SSC_EventLog_All_Dates.xlsx';
+        fileName = 'SSC_EventLog_All_Dates.csv';
       }
 
       if (Platform.isAndroid) {
@@ -882,9 +909,9 @@ class _EventLogPageState extends State<EventLogPage> {
       );
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Unable to export Excel: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to export records: $error')),
+      );
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
@@ -975,25 +1002,23 @@ class QrScannerPage extends StatefulWidget {
     super.key,
     required this.profile,
     this.onDoorStatusChanged,
+    required this.controller,
   });
 
   final UserProfile profile;
   final VoidCallback? onDoorStatusChanged;
+  final MobileScannerController controller;
 
   @override
   State<QrScannerPage> createState() => _QrScannerPageState();
 }
 
 class _QrScannerPageState extends State<QrScannerPage> {
-  final MobileScannerController _controller = MobileScannerController();
+  MobileScannerController get _controller => widget.controller;
   bool _processing = false;
 
   @override
   void dispose() {
-    if (_controller.value.torchState == TorchState.on) {
-      _controller.toggleTorch();
-    }
-    _controller.dispose();
     super.dispose();
   }
 
@@ -1249,14 +1274,18 @@ class _QrScannerPageState extends State<QrScannerPage> {
   }
 }
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, required this.profile});
   final UserProfile profile;
 
   @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
-    final isAdmin = AdminConfig.isAdminUid(user?.uid ?? '');
 
     return GlassBackground(
       child: ListView(
@@ -1287,9 +1316,9 @@ class ProfilePage extends StatelessWidget {
                   ),
                   child: Center(
                     child: Text(
-                      profile.name.isEmpty
+                      widget.profile.name.isEmpty
                           ? 'U'
-                          : profile.name.substring(0, 1).toUpperCase(),
+                          : widget.profile.name.substring(0, 1).toUpperCase(),
                       style: const TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.w900,
@@ -1304,7 +1333,9 @@ class ProfilePage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        profile.name.isEmpty ? 'User' : profile.name,
+                        widget.profile.name.isEmpty
+                            ? 'User'
+                            : widget.profile.name,
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w900,
@@ -1324,37 +1355,18 @@ class ProfilePage extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          if (isAdmin)
-            GlassCard(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              color: AppColors.lavender.withValues(alpha: 0.72),
-              child: InkWell(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AdminPage()),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.admin_panel_settings_rounded,
-                      color: AppColors.navyDark,
-                    ),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Admin Mode',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.text,
-                        ),
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded, color: AppColors.muted),
-                  ],
-                ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _openEditProfile,
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('EDIT PROFILE'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
               ),
             ),
+          ),
           const SizedBox(height: 14),
           GlassCard(
             padding: EdgeInsets.zero,
@@ -1363,9 +1375,9 @@ class ProfilePage extends StatelessWidget {
                 _ProfileMenu(
                   icon: Icons.person_outline_rounded,
                   label: 'My Account',
-                  detail: profile.badge.isEmpty
+                  detail: widget.profile.badge.isEmpty
                       ? 'No badge set'
-                      : profile.badge,
+                      : widget.profile.badge,
                 ),
                 const Divider(
                   height: 1,
@@ -1406,6 +1418,138 @@ class ProfilePage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _openEditProfile() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final formKey = GlobalKey<FormState>();
+    final nameController = TextEditingController(text: widget.profile.name);
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        var saving = false;
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            Future<void> saveProfile() async {
+              if (!formKey.currentState!.validate()) return;
+              setDialogState(() => saving = true);
+              try {
+                await FirebaseFirestore.instance
+                    .collection('users')
+                    .doc(user.uid)
+                    .update({'name': nameController.text.trim()});
+                if (!dialogContext.mounted) return;
+                Navigator.pop(dialogContext);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Profile updated successfully')),
+                );
+              } on FirebaseException catch (error) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      error.code == 'permission-denied'
+                          ? 'Permission denied. Your profile could not be updated.'
+                          : 'Unable to save profile: ${error.message ?? error.code}',
+                    ),
+                  ),
+                );
+              } catch (_) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  const SnackBar(content: Text('Unable to save profile.')),
+                );
+              } finally {
+                if (dialogContext.mounted) {
+                  setDialogState(() => saving = false);
+                }
+              }
+            }
+
+            return AlertDialog(
+              backgroundColor: Colors.white.withValues(alpha: 0.96),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              title: const Text(
+                'Edit Profile',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              content: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameController,
+                      enabled: !saving,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Full Name',
+                        prefixIcon: Icon(Icons.person_outline_rounded),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Full name cannot be empty.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      initialValue: widget.profile.badge,
+                      enabled: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Badge ID',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      initialValue: widget.profile.active
+                          ? 'Active'
+                          : 'Inactive',
+                      enabled: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Account Status',
+                        prefixIcon: Icon(Icons.verified_user_outlined),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: saving ? null : saveProfile,
+                  child: saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('SAVE'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    nameController.dispose();
   }
 }
 
@@ -1550,9 +1694,9 @@ class _OpenedDoorTile extends StatelessWidget {
                         final data = historySnapshot.data?.data();
                         final timestamp = data?['timestamp'];
                         final name = data?['user_name'] as String? ?? '';
-                        if (timestamp is Timestamp)
+                        if (timestamp is Timestamp) {
                           return Text(
-                            'Opened ${_formatMalaysiaTime(timestamp.toDate())}${name.isEmpty ? '' : ' â€¢ Opening By: $name'}',
+                            'Opened ${_formatMalaysiaTime(timestamp.toDate())}${name.isEmpty ? '' : ' • Opening By: $name'}',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -1561,6 +1705,7 @@ class _OpenedDoorTile extends StatelessWidget {
                               fontSize: 11,
                             ),
                           );
+                        }
                         return const Text(
                           'Opening details unavailable',
                           style: TextStyle(
@@ -1623,50 +1768,6 @@ class _OpenedGroupHeader extends StatelessWidget {
   }
 }
 
-class _BuildingSkyPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final building = Paint()
-      ..color = const Color(0xFF5D78A3).withValues(alpha: 0.58);
-    final light = Paint()
-      ..color = const Color(0xFFE7EEF7).withValues(alpha: 0.74);
-    final baseY = size.height - 24;
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.width * 0.16, 138, size.width * 0.84, baseY - 138),
-        const Radius.circular(4),
-      ),
-      building,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.width * 0.44, 118, size.width * 0.43, baseY - 118),
-        const Radius.circular(4),
-      ),
-      building,
-    );
-
-    for (var col = 0; col < 9; col++) {
-      for (var row = 0; row < 6; row++) {
-        final left = size.width * 0.18 + col * 34.0;
-        final top = 154.0 + row * 20.0;
-        if (left > size.width) break;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(left, top, 20, 10),
-            const Radius.circular(2),
-          ),
-          (row + col) % 3 == 0 ? light : building,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
 class _HomeShortcut extends StatelessWidget {
   const _HomeShortcut({
     required this.title,
@@ -1683,7 +1784,7 @@ class _HomeShortcut extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const radius = BorderRadius.all(Radius.circular(22));
+    const radius = BorderRadius.all(Radius.circular(16));
     return InkWell(
       onTap: onTap,
       borderRadius: radius,
@@ -1692,7 +1793,7 @@ class _HomeShortcut extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
           child: Container(
-            height: 92,
+            height: 58,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -1721,17 +1822,17 @@ class _HomeShortcut extends StatelessWidget {
                 ),
               ],
             ),
-            child: Column(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, color: color, size: 31),
-                const SizedBox(height: 8),
+                Icon(icon, color: color, size: 24),
+                const SizedBox(width: 7),
                 Text(
                   title,
                   style: TextStyle(
                     color: color,
                     fontWeight: FontWeight.w900,
-                    fontSize: 13,
+                    fontSize: 12,
                   ),
                 ),
               ],
@@ -1857,11 +1958,14 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
           ],
         ),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to check for app updates.')),
-      );
+      final message = error is AppUpdateException
+          ? error.message
+          : 'Unable to check for app updates.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -1872,6 +1976,138 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
       label: 'About App',
       detail: _detail,
       onTap: _checkForUpdate,
+    );
+  }
+}
+
+class _ModernNavItem {
+  const _ModernNavItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final Color color;
+}
+
+class _ModernBottomNavigationBar extends StatelessWidget {
+  const _ModernBottomNavigationBar({
+    required this.selectedIndex,
+    required this.items,
+    required this.onTap,
+  });
+
+  final int selectedIndex;
+  final List<_ModernNavItem> items;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      height: 76,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF60769A).withValues(alpha: 0.16),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Row(
+          children: [
+            for (var index = 0; index < items.length; index++)
+              Builder(
+                builder: (context) {
+                  final item = items[index];
+                  final selected = selectedIndex == index;
+
+                  return Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => onTap(index),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 2,
+                          vertical: 6,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              width: selected ? 48 : 38,
+                              height: selected ? 42 : 36,
+                              decoration: BoxDecoration(
+                                gradient: selected
+                                    ? LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [
+                                          item.color,
+                                          item.color.withValues(alpha: 0.68),
+                                        ],
+                                      )
+                                    : null,
+                                color: selected ? null : Colors.transparent,
+                                borderRadius: BorderRadius.circular(
+                                  selected ? 15 : 12,
+                                ),
+                                boxShadow: selected
+                                    ? [
+                                        BoxShadow(
+                                          color: item.color.withValues(
+                                            alpha: 0.28,
+                                          ),
+                                          blurRadius: 10,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              child: Icon(
+                                selected ? item.selectedIcon : item.icon,
+                                size: selected ? 23 : 21,
+                                color: selected
+                                    ? Colors.white
+                                    : AppColors.muted,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              item.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                height: 1,
+                                fontSize: 9,
+                                fontWeight: selected
+                                    ? FontWeight.w900
+                                    : FontWeight.w700,
+                                color: selected ? item.color : AppColors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

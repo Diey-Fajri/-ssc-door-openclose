@@ -72,6 +72,7 @@ class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _rememberMe = false;
   String? _errorMessage;
 
   @override
@@ -164,34 +165,83 @@ class _LoginPageState extends State<LoginPage> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(28),
-                            child: Image.asset(
-                              'assets/images/ssc_doorguard_logo.png',
-                              width: 136,
-                              height: 136,
-                              fit: BoxFit.contain,
+                          Container(
+                            width: 136,
+                            height: 136,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFF394D80), Color(0xFF172A57)],
+                              ),
+                              border: Border.all(
+                                color: const Color(0xFF7878F4),
+                                width: 2,
+                              ),
+                            ),
+                            child: Container(
+                              width: 74,
+                              height: 74,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Color(0xFF4E67A2),
+                              ),
+                              child: const Icon(
+                                Icons.shield_rounded,
+                                color: Colors.white,
+                                size: 48,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 12),
                           const Text(
-                            'SSC DoorGuard',
+                            'SSC',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 38,
+                              fontSize: 52,
                               height: 1,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 1,
                             ),
                           ),
+                          const SizedBox(height: 8),
+                          RichText(
+                            textAlign: TextAlign.center,
+                            text: const TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: 'Door ',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: 'OpenClose',
+                                  style: TextStyle(
+                                    color: Color(0xFFDDA8F4),
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                           const SizedBox(height: 10),
                           const Text(
-                            'DOOR OPENING & CLOSING MANAGEMENT SYSTEM',
+                            'Monitor   •   Scan   •   Track',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xFFBCC7DB), fontSize: 13, letterSpacing: 1.6),
+                            style: TextStyle(
+                              color: Color(0xFFBCC7DB),
+                              fontSize: 16,
+                              letterSpacing: 2,
+                            ),
                           ),
-                          const SizedBox(height: 40),
+                          const SizedBox(height: 34),
                           TextFormField(
                             controller: _emailController,
                             enabled: !_isLoading,
@@ -225,7 +275,18 @@ class _LoginPageState extends State<LoginPage> {
                           const SizedBox(height: 14),
                           Row(
                             children: [
-                              const Icon(Icons.check_box_outline_blank_rounded, color: Colors.white70, size: 22),
+                              Checkbox(
+                                value: _rememberMe,
+                                onChanged: _isLoading
+                                    ? null
+                                    : (value) {
+                                        setState(() {
+                                          _rememberMe = value ?? false;
+                                        });
+                                      },
+                                activeColor: const Color(0xFF5E32D8),
+                                checkColor: Colors.white,
+                              ),
                               const SizedBox(width: 8),
                               const Text('Remember Me', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                               const Spacer(),
@@ -250,7 +311,7 @@ class _LoginPageState extends State<LoginPage> {
                           const Icon(Icons.lock_rounded, color: Color(0xFF8A6CF4), size: 32),
                           const SizedBox(height: 8),
                           const Text(
-                            'SSC DoorGuard',
+                            'SSC Security Control',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: Color(0xFF7F8FB1), fontSize: 16, letterSpacing: 3),
                           ),

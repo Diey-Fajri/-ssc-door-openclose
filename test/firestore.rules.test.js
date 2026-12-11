@@ -97,6 +97,20 @@ describe('User profiles', function () {
       name: 'Staff One', badge: 'S001', active: false,
     }));
   });
+
+  it('User can update only own full name after profile setup', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertSucceeds(updateDoc(doc(db, 'users/staff1'), {
+      name: 'Staff One Updated',
+    }));
+  });
+
+  it('User cannot change own badge after profile setup', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(updateDoc(doc(db, 'users/staff1'), {
+      badge: 'CHANGED',
+    }));
+  });
 });
 
 describe('Doors', function () {

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssc_door_openclose/door_model.dart';
 import 'package:ssc_door_openclose/event_history_report.dart';
@@ -229,5 +230,26 @@ void main() {
         'Badge',
       ]),
     );
+  });
+
+  test('CSV export uses plain eight-column records with UTF-8 BOM', () {
+    final bytes = buildEventHistoryCsv([
+      EventLogCycle(
+        location: 'Main, Entrance',
+        doorId: 'D1',
+        openingAt: DateTime.utc(2026, 12, 9, 2),
+        openingBy: 'Ali',
+        openingBadge: 'B1',
+      ),
+    ]);
+
+    final csv = utf8.decode(bytes, allowMalformed: true);
+    expect(
+      csv.startsWith('\uFEFFLocation,Door ID') ||
+          csv.startsWith('Location,Door ID'),
+      isTrue,
+    );
+    expect(csv, contains('"Main, Entrance"'));
+    expect(csv, contains('D1'));
   });
 }

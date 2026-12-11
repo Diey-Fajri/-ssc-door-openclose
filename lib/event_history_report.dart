@@ -130,6 +130,40 @@ List<EventLogCycle> eventLogCycles(List<HistoryEvent> events) {
   return cycles;
 }
 
+List<int> buildEventHistoryCsv(List<EventLogCycle> cycles) {
+  final rows = <List<String>>[
+    eventHistoryHeaders,
+    for (final cycle in cycles)
+      <String>[
+        cycle.location,
+        cycle.doorId,
+        malaysiaDateTime(cycle.openingAt),
+        cycle.openingBy,
+        cycle.openingBadge,
+        cycle.closingAt != null ? malaysiaDateTime(cycle.closingAt!) : '',
+        cycle.closingBy ?? '',
+        cycle.closingBadge ?? '',
+      ],
+  ];
+
+  final buffer = StringBuffer('\uFEFF');
+  for (var i = 0; i < rows.length; i++) {
+    buffer.write(rows[i].map(_csvField).join(','));
+    if (i != rows.length - 1) buffer.write('\r\n');
+  }
+  return utf8.encode(buffer.toString());
+}
+
+String _csvField(String value) {
+  final needsQuotes =
+      value.contains(',') ||
+      value.contains('"') ||
+      value.contains('\r') ||
+      value.contains('\n');
+  if (!needsQuotes) return value;
+  return '"${value.replaceAll('"', '""')}"';
+}
+
 List<int> buildEventHistoryXlsx(List<EventLogCycle> cycles) {
   const headers = eventHistoryHeaders;
 

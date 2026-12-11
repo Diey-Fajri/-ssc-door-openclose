@@ -39,12 +39,25 @@ service cloud.firestore {
       allow update: if signedIn()
           && request.auth.uid == uid
           && isActiveProfile()
-          && request.resource.data.diff(resource.data)
-              .affectedKeys().hasOnly(['name', 'badge'])
-          && request.resource.data.name is string
-          && request.resource.data.name.size() > 0
-          && request.resource.data.badge is string
-          && request.resource.data.badge.size() > 0;
+          && (
+            (
+              request.resource.data.diff(resource.data)
+                  .affectedKeys().hasOnly(['name'])
+              && request.resource.data.name is string
+              && request.resource.data.name.size() > 0
+            )
+            ||
+            (
+              (!('name' in resource.data) || resource.data.name == '')
+              && (!('badge' in resource.data) || resource.data.badge == '')
+              && request.resource.data.diff(resource.data)
+                  .affectedKeys().hasOnly(['name', 'badge'])
+              && request.resource.data.name is string
+              && request.resource.data.name.size() > 0
+              && request.resource.data.badge is string
+              && request.resource.data.badge.size() > 0
+            )
+          );
       allow list: if false;
       allow create, delete: if false;
     }
@@ -84,9 +97,24 @@ service cloud.firestore {
         );
 
         return
-          request.resource.data.status == resource.data.status
-          && request.resource.data.last_history_id == resource.data.last_history_id
-          && request.resource.data.imported_at == resource.data.imported_at
+          (
+            ('status' in resource.data)
+                == ('status' in request.resource.data)
+            && (!('status' in resource.data)
+                || request.resource.data.status == resource.data.status)
+          )
+          && (
+            ('last_history_id' in resource.data)
+                == ('last_history_id' in request.resource.data)
+            && (!('last_history_id' in resource.data)
+                || request.resource.data.last_history_id == resource.data.last_history_id)
+          )
+          && (
+            ('imported_at' in resource.data)
+                == ('imported_at' in request.resource.data)
+            && (!('imported_at' in resource.data)
+                || request.resource.data.imported_at == resource.data.imported_at)
+          )
           && request.resource.data.qr_id is string
           && request.resource.data.door_id is string
           && request.resource.data.location is string

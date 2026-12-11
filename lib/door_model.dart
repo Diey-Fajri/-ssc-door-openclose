@@ -106,12 +106,17 @@ class DoorModel {
     'SSC-D0084',
   };
 
-  /// Application grouping derived only from the approved source QR IDs.
-  /// This never changes or overwrites the Firestore location_type field.
-  String get effectiveLocationType =>
-      approvedHyperQrIds.contains(qrId) ? 'hyper' : 'mall';
+  /// Application grouping derived from the saved Firestore location type.
+  /// Approved QR IDs remain a backward-compatible fallback for legacy doors
+  /// that do not contain a location_type field.
+  String get effectiveLocationType {
+    final normalized = locationType.trim().toLowerCase();
+    if (normalized == 'mall' || normalized == 'hyper') return normalized;
+    if (approvedHyperQrIds.contains(qrId)) return 'hyper';
+    return 'mall';
+  }
 
-  bool get isHyper => approvedHyperQrIds.contains(qrId);
-  bool get isMall => !approvedHyperQrIds.contains(qrId);
+  bool get isHyper => effectiveLocationType == 'hyper';
+  bool get isMall => effectiveLocationType == 'mall';
   bool get hasValidLocationType => isHyper || isMall;
 }

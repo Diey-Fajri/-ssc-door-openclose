@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -11,8 +12,77 @@ import 'app_theme.dart';
 import 'door_model.dart';
 import 'reusable_widgets.dart';
 
+String normalizeQrSearch(String value) {
+  return value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+}
+
+bool qrSearchMatches(DoorModel door, String normalizedSearch) {
+  if (normalizedSearch.isEmpty) return true;
+
+  final searchable = normalizeQrSearch(
+    '${door.documentId} ${door.qrId} ${door.doorId} ${door.location} ${door.zone}',
+  );
+  if (searchable.contains(normalizedSearch)) return true;
+
+  final searchDigits = RegExp(r'\d+$').firstMatch(normalizedSearch)?.group(0);
+  if (searchDigits != null && searchable.contains(searchDigits)) return true;
+
+  return false;
+}
+
+int compareQrIds(String first, String second) {
+  final firstParts = RegExp(
+    r'(\d+|\D+)',
+  ).allMatches(first).map((match) => match.group(0)!).toList();
+  final secondParts = RegExp(
+    r'(\d+|\D+)',
+  ).allMatches(second).map((match) => match.group(0)!).toList();
+
+  final length = firstParts.length < secondParts.length
+      ? firstParts.length
+      : secondParts.length;
+  for (var index = 0; index < length; index++) {
+    final firstPart = firstParts[index];
+    final secondPart = secondParts[index];
+    final firstNumber = int.tryParse(firstPart);
+    final secondNumber = int.tryParse(secondPart);
+
+    if (firstNumber != null && secondNumber != null) {
+      final numberComparison = firstNumber.compareTo(secondNumber);
+      if (numberComparison != 0) return numberComparison;
+    } else {
+      final textComparison = firstPart.toLowerCase().compareTo(
+        secondPart.toLowerCase(),
+      );
+      if (textComparison != 0) return textComparison;
+    }
+  }
+
+  return firstParts.length.compareTo(secondParts.length);
+}
+
+List<DoorModel> filterQrGeneratorDoors(
+  Iterable<DoorModel> doors, {
+  required bool includeInactive,
+  required String filter,
+  required String search,
+}) {
+  final normalizedSearch = normalizeQrSearch(search);
+  return doors.where((door) {
+    if (!includeInactive && !door.active) return false;
+    if (filter != 'all' && door.effectiveLocationType != filter) return false;
+    return qrSearchMatches(door, normalizedSearch);
+  }).toList()..sort((a, b) => compareQrIds(a.qrId, b.qrId));
+}
+
+Set<String> selectAllQrGeneratorDoors(Iterable<DoorModel> shownDoors) {
+  return shownDoors.map((door) => door.documentId).toSet();
+}
+
 class QrGeneratorPage extends StatefulWidget {
-  const QrGeneratorPage({super.key});
+  const QrGeneratorPage({super.key, this.onClose});
+
+  final VoidCallback? onClose;
 
   @override
   State<QrGeneratorPage> createState() => _QrGeneratorPageState();
@@ -23,6 +93,15 @@ class _QrGeneratorPageState extends State<QrGeneratorPage> {
   String _filter = 'all';
   bool _includeInactive = false;
   final Set<String> _selected = {};
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _doorsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _doorsStream = FirebaseFirestore.instance
+        .collection('doors')
+        .snapshots(includeMetadataChanges: true);
+  }
 
   @override
   void dispose() {
@@ -32,6 +111,24 @@ class _QrGeneratorPageState extends State<QrGeneratorPage> {
 
   bool get _isAuthorized =>
       AdminConfig.isAdminUid(FirebaseAuth.instance.currentUser?.uid ?? '');
+
+  Future<void> _refreshFromServer() async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('doors')
+          .get(const GetOptions(source: Source.server));
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to refresh doors: ${error.code}')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Unable to refresh doors.')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,253 +146,372 @@ class _QrGeneratorPageState extends State<QrGeneratorPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('QR Code Generator',
-              style: TextStyle(fontWeight: FontWeight.w900)),
+          leading: widget.onClose == null
+              ? null
+              : IconButton(
+                  tooltip: 'Back to Door Management',
+                  onPressed: widget.onClose,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+          title: const Text(
+            'QR Code Generator',
+            style: TextStyle(fontWeight: FontWeight.w900),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Refresh from server',
+              onPressed: _refreshFromServer,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+            if (widget.onClose != null)
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () {
+                  widget.onClose!();
+                },
+                icon: const Icon(Icons.close),
+              ),
+          ],
         ),
         body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: FirebaseFirestore.instance.collection('doors').snapshots(),
+          stream: _doorsStream,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
+              if (kDebugMode) {
+                final error = snapshot.error;
+                final uid = FirebaseAuth.instance.currentUser?.uid ?? 'null';
+                debugPrint(
+                  '[QR-GENERATOR-DIAGNOSTIC] project=${FirebaseFirestore.instance.app.options.projectId} '
+                  'uid=$uid collection=doors error=$error',
+                );
+                if (error is FirebaseException) {
+                  debugPrint(
+                    '[QR-GENERATOR-DIAGNOSTIC] FirebaseException code=${error.code} message=${error.message ?? 'null'} plugin=${error.plugin}',
+                  );
+                }
+              }
               return const EmptyState(
-                  icon: Icons.cloud_off_outlined,
-                  title: 'Unable to load doors',
-                  message: 'Check your connection and try again.');
+                icon: Icons.cloud_off_outlined,
+                title: 'Unable to load doors',
+                message: 'Check your connection and try again.',
+              );
             }
             if (!snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
 
-            final doors = snapshot.data!.docs.map(DoorModel.fromSnapshot).toList();
-            final shown = doors.where((door) {
-              if (!_includeInactive && !door.active) return false;
-              final matchesType =
-                  _filter == 'all' || door.effectiveLocationType == _filter;
-              final query = _search.text.trim().toLowerCase();
-              final matchesSearch = query.isEmpty ||
-                  '${door.qrId} ${door.doorId} ${door.location} ${door.zone}'
-                      .toLowerCase()
-                      .contains(query);
-              return matchesType && matchesSearch;
-            }).toList()
-              ..sort((a, b) => a.location.compareTo(b.location));
+            final doors = snapshot.data!.docs
+                .map(DoorModel.fromSnapshot)
+                .toList();
+            final shown = filterQrGeneratorDoors(
+              doors,
+              includeInactive: _includeInactive,
+              filter: _filter,
+              search: _search.text,
+            );
 
-            final allShownSelected =
-                shown.isNotEmpty && shown.every((door) => _selected.contains(door.documentId));
             final hyperCount = doors.where((door) => door.isHyper).length;
             final mallCount = doors.where((door) => door.isMall).length;
 
-            return CustomScrollView(slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: Column(children: [
-                    TextField(
-                      controller: _search,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        hintText: 'Search QR ID, door ID, location or zone',
-                        prefixIcon: Icon(Icons.search_rounded,
-                            color: AppColors.muted),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(spacing: 8, children: [
-                      for (final item in const ['all', 'mall', 'hyper'])
-                        ChoiceChip(
-                          label: Text(item == 'all'
-                              ? 'All'
-                              : item == 'mall'
-                                  ? 'Mall'
-                                  : 'Hyper'),
-                          selected: _filter == item,
-                          onSelected: (_) => setState(() => _filter = item),
-                          selectedColor: AppColors.lavender,
-                          backgroundColor:
-                              Colors.white.withValues(alpha: 0.72),
-                          side: BorderSide.none,
-                          labelStyle: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: _filter == item
-                                  ? AppColors.navyDark
-                                  : AppColors.muted),
-                        ),
-                    ]),
-                    const SizedBox(height: 8),
-                    Row(children: [
+            if (kDebugMode) {
+              final rawIds = snapshot.data!.docs.map((doc) => doc.id).join(',');
+              final uid = FirebaseAuth.instance.currentUser?.uid ?? 'null';
+              debugPrint(
+                '[QR-GENERATOR-DIAGNOSTIC] project=${FirebaseFirestore.instance.app.options.projectId} '
+                'uid=$uid collection=doors rawDocumentCount=${snapshot.data!.docs.length} '
+                'rawDocumentIds=$rawIds fromCache=${snapshot.data!.metadata.isFromCache}',
+              );
+            }
+
+            if (kDebugMode) {
+              final activeCount = doors.where((door) => door.active).length;
+              final inactiveCount = doors.length - activeCount;
+              final target = doors.where(
+                (door) =>
+                    door.documentId == 'SSC-D0132' || door.qrId == 'SSC-D0132',
+              );
+              final targetDoor = target.isEmpty ? null : target.first;
+              final targetInSnapshot = targetDoor != null;
+
+              bool? targetRemovedByInactive;
+              bool? targetRemovedByType;
+              bool? targetRemovedBySearch;
+
+              if (targetDoor != null) {
+                targetRemovedByInactive =
+                    !_includeInactive && !targetDoor.active;
+                targetRemovedByType =
+                    _filter != 'all' &&
+                    targetDoor.effectiveLocationType != _filter;
+                final query = normalizeQrSearch(_search.text);
+                targetRemovedBySearch =
+                    query.isNotEmpty && !qrSearchMatches(targetDoor, query);
+              }
+
+              debugPrint(
+                '[QR-GENERATOR-DIAGNOSTIC] total=${doors.length} '
+                'active=$activeCount inactive=$inactiveCount '
+                'mall=$mallCount hyper=$hyperCount shown=${shown.length} '
+                'fromCache=${snapshot.data!.metadata.isFromCache} '
+                'includeInactive=$_includeInactive filter=$_filter search=${_search.text.trim()}',
+              );
+              debugPrint(
+                '[QR-GENERATOR-DIAGNOSTIC] SSC-D0132 present=$targetInSnapshot '
+                'removedByInactive=${targetRemovedByInactive ?? 'unknown'} '
+                'removedByType=${targetRemovedByType ?? 'unknown'} '
+                'removedBySearch=${targetRemovedBySearch ?? 'unknown'}',
+              );
+            }
+
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
                       Expanded(
-                        child: CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          value: _includeInactive,
-                          onChanged: (value) => setState(() {
-                            _includeInactive = value ?? false;
-                          }),
-                          title: const Text('Include inactive',
-                              style: TextStyle(fontWeight: FontWeight.w800)),
-                        ),
-                      ),
-                      Text('Shown ${shown.length} • Mall $mallCount • Hyper $hyperCount',
-                          style: const TextStyle(
-                              color: AppColors.muted,
-                              fontWeight: FontWeight.w800)),
-                    ]),
-                    Row(children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: shown.isEmpty
-                              ? null
-                              : () => setState(() {
-                                    if (allShownSelected) {
-                                      for (final door in shown) {
-                                        _selected.remove(door.documentId);
-                                      }
-                                    } else {
-                                      _selected.addAll(shown
-                                          .map((door) => door.documentId));
-                                    }
-                                  }),
-                          icon: Icon(allShownSelected
-                              ? Icons.deselect_rounded
-                              : Icons.select_all_rounded),
-                          label: Text(allShownSelected
-                              ? 'Clear shown'
-                              : 'Select all'),
+                        child: TextField(
+                          controller: _search,
+                          onChanged: (value) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Search',
+                            prefixIcon: Icon(Icons.search),
+                            border: OutlineInputBorder(),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 16),
+                      ElevatedButton(
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (context) {
+                              return AlertDialog(
+                                title: const Text('Filter by type'),
+                                content: SingleChildScrollView(
+                                  child: Column(
+                                    children: [
+                                      ListTile(
+                                        title: const Text('All'),
+                                        onTap: () {
+                                          setState(() {
+                                            _filter = 'all';
+                                          });
+                                          Navigator.of(context).pop();
+                                        },
+                                      ),
+                                      ListTile(
+                                        title: const Text('Mall'),
+                                        onTap: () {
+                                          setState(() {
+                                            _filter = 'mall';
+                                          });
+                                          Navigator.of(context).pop();
+                                        },
+                                      ),
+                                      ListTile(
+                                        title: const Text('Hyper'),
+                                        onTap: () {
+                                          setState(() {
+                                            _filter = 'hyper';
+                                          });
+                                          Navigator.of(context).pop();
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                        child: const Text('Filter'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      const Text('Show inactive doors'),
+                      Switch(
+                        value: _includeInactive,
+                        onChanged: (value) {
+                          setState(() {
+                            _includeInactive = value;
+                            _selected.removeWhere(
+                              (id) =>
+                                  !shown.any((door) => door.documentId == id),
+                            );
+                          });
+                        },
+                      ),
+                      const Spacer(),
+                      ElevatedButton(
+                        onPressed: shown.isEmpty
+                            ? null
+                            : () {
+                                setState(() {
+                                  final shownIds = selectAllQrGeneratorDoors(
+                                    shown,
+                                  );
+                                  final allSelected = shownIds.every(
+                                    _selected.contains,
+                                  );
+                                  if (allSelected) {
+                                    _selected.removeAll(shownIds);
+                                  } else {
+                                    _selected.addAll(shownIds);
+                                  }
+                                });
+                              },
+                        child: Text(
+                          shown.isNotEmpty &&
+                                  shown.every(
+                                    (door) =>
+                                        _selected.contains(door.documentId),
+                                  )
+                              ? 'Clear'
+                              : 'Select All',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
                       Expanded(
-                        child: FilledButton.icon(
+                        child: ElevatedButton(
                           onPressed: shown.isEmpty
                               ? null
                               : () => _print(context, shown),
-                          icon: const Icon(Icons.print_rounded),
-                          label: const Text('Print All'),
+                          child: const Text('Print All'),
                         ),
                       ),
-                    ]),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: _selected.isEmpty
-                            ? null
-                            : () {
-                                final selectedDoors = shown
-                                    .where((door) =>
-                                        _selected.contains(door.documentId))
-                                    .toList();
-                                if (selectedDoors.isEmpty) {
-                                  final remaining = doors
-                                      .where((door) =>
-                                          _selected.contains(door.documentId))
-                                      .toList();
-                                  _print(context, remaining);
-                                } else {
-                                  _print(context, selectedDoors);
-                                }
-                              },
-                        icon: const Icon(Icons.print_outlined),
-                        label: Text('Print Selected (${_selected.length})'),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            final selectedDoors = shown
+                                .where(
+                                  (door) => _selected.contains(door.documentId),
+                                )
+                                .toList();
+                            if (selectedDoors.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Select at least one door'),
+                                ),
+                              );
+                            } else {
+                              _print(context, selectedDoors);
+                            }
+                          },
+                          child: Text(
+                            'Print Selected (${shown.where((door) => _selected.contains(door.documentId)).length})',
+                          ),
+                        ),
                       ),
-                    ),
-                  ]),
-                ),
-              ),
-              if (shown.isEmpty)
-                const SliverFillRemaining(
-                  child: EmptyState(
-                      icon: Icons.qr_code_2_rounded,
-                      title: 'No QR codes found',
-                      message: 'Try changing filters or include inactive doors.'),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  sliver: SliverList.separated(
-                    itemCount: shown.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, index) {
-                      final door = shown[index];
-                      final selected = _selected.contains(door.documentId);
-                      return GlassCard(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(children: [
-                          Checkbox(
-                            value: selected,
-                            onChanged: (_) => setState(() {
-                              if (selected) {
-                                _selected.remove(door.documentId);
-                              } else {
-                                _selected.add(door.documentId);
-                              }
-                            }),
-                          ),
-                          Container(
-                            width: 112,
-                            height: 112,
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14)),
-                            child: door.qrId.isEmpty
-                                ? const Icon(Icons.qr_code_2_rounded,
-                                    size: 60, color: AppColors.muted)
-                                : QrImageView(
-                                    data: door.qrId,
-                                    version: QrVersions.auto,
-                                    gapless: false,
-                                    errorCorrectionLevel:
-                                        QrErrorCorrectLevel.H,
-                                    eyeStyle: const QrEyeStyle(
-                                        eyeShape: QrEyeShape.square,
-                                        color: Colors.black),
-                                    dataModuleStyle:
-                                        const QrDataModuleStyle(
-                                            dataModuleShape:
-                                                QrDataModuleShape.square,
-                                            color: Colors.black),
-                                  ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(door.location.isEmpty
-                                      ? 'Unnamed door'
-                                      : door.location,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          color: AppColors.text)),
-                                  const SizedBox(height: 6),
-                                  Text('QR ID: ${door.qrId}',
-                                      style: const TextStyle(
-                                          color: AppColors.muted,
-                                          fontSize: 12)),
-                                  const SizedBox(height: 4),
-                                  Text('Door ID: ${door.doorId}',
-                                      style: const TextStyle(
-                                          color: AppColors.muted,
-                                          fontSize: 12)),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                      'Zone: ${door.zone.isEmpty ? '-' : door.zone}',
-                                      style: const TextStyle(
-                                          color: AppColors.muted,
-                                          fontSize: 12)),
-                                  const SizedBox(height: 7),
-                                  StatusBadge(
-                                      status:
-                                          door.active ? 'Active' : 'Inactive',
-                                      compact: true),
-                                ]),
-                          ),
-                        ]),
-                      );
-                    },
+                    ],
                   ),
-                ),
-            ]);
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: ListView.separated(
+                      itemCount: shown.length,
+                      separatorBuilder: (context, index) => const Divider(),
+                      itemBuilder: (context, index) {
+                        final door = shown[index];
+                        return ListTile(
+                          leading: Checkbox(
+                            value: _selected.contains(door.documentId),
+                            onChanged: (selected) {
+                              setState(() {
+                                if (selected == true) {
+                                  _selected.add(door.documentId);
+                                } else {
+                                  _selected.remove(door.documentId);
+                                }
+                              });
+                            },
+                          ),
+                          title: Text(door.location),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(formatQrDoorId(door)),
+                              Text('QR ID: ${door.qrId}'),
+                            ],
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.print),
+                            onPressed: () async {
+                              final pdf = pw.Document();
+                              final image = await _generateQrImage(door.qrId);
+                              pdf.addPage(
+                                pw.Page(
+                                  pageFormat: PdfPageFormat.a4,
+                                  build: (context) => pw.Center(
+                                    child: pw.Column(
+                                      mainAxisSize: pw.MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          pw.CrossAxisAlignment.center,
+                                      children: [
+                                        pw.Image(
+                                          image,
+                                          width: 30 * PdfPageFormat.mm,
+                                          height: 30 * PdfPageFormat.mm,
+                                        ),
+                                        pw.SizedBox(
+                                          height: 2 * PdfPageFormat.mm,
+                                        ),
+                                        pw.Text(
+                                          formatQrDoorId(door),
+                                          style: pw.TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: pw.FontWeight.bold,
+                                          ),
+                                        ),
+                                        pw.SizedBox(
+                                          height: 1 * PdfPageFormat.mm,
+                                        ),
+                                        pw.Text(
+                                          'QR ID: ${door.qrId}',
+                                          style: pw.TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: pw.FontWeight.bold,
+                                          ),
+                                        ),
+                                        pw.SizedBox(
+                                          height: 1 * PdfPageFormat.mm,
+                                        ),
+                                        pw.Text(
+                                          door.location.isEmpty
+                                              ? 'Unnamed door'
+                                              : door.location,
+                                          style: const pw.TextStyle(
+                                            fontSize: 8,
+                                          ),
+                                          textAlign: pw.TextAlign.center,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+
+                              await Printing.layoutPdf(
+                                name: 'SSC_Door_QR_${door.qrId}.pdf',
+                                onLayout: (PdfPageFormat format) async =>
+                                    pdf.save(),
+                              );
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
           },
         ),
       ),
@@ -305,68 +521,94 @@ class _QrGeneratorPageState extends State<QrGeneratorPage> {
   Future<void> _print(BuildContext context, List<DoorModel> doors) async {
     final selectable = doors.where((door) => door.qrId.isNotEmpty).toList();
     if (selectable.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No valid QR IDs to print')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('No valid QR IDs to print')));
       return;
     }
 
-    await Printing.layoutPdf(
-      name: 'SSC Door QR Labels.pdf',
-      onLayout: (format) async {
-        final pdf = pw.Document();
-        const labelsPerPage = 8;
-        const qrSize = 30.0 * PdfPageFormat.mm;
+    final images = <String, pw.ImageProvider>{};
+    for (final door in selectable) {
+      images[door.qrId] = await _generateQrImage(door.qrId);
+    }
 
-        for (var start = 0; start < selectable.length; start += labelsPerPage) {
-          final batch = selectable.skip(start).take(labelsPerPage).toList();
-          pdf.addPage(pw.Page(
-            pageFormat: PdfPageFormat.a4,
-            margin: const pw.EdgeInsets.all(12 * PdfPageFormat.mm),
-            build: (_) => pw.GridView(
-              crossAxisCount: 2,
-              childAspectRatio: 76 / 62,
-              mainAxisSpacing: 4 * PdfPageFormat.mm,
-              crossAxisSpacing: 6 * PdfPageFormat.mm,
-              children: batch
-                  .map((door) => pw.Container(
-                        padding: const pw.EdgeInsets.all(3 * PdfPageFormat.mm),
-                        decoration: pw.BoxDecoration(
-                          border: pw.Border.all(color: PdfColors.grey400),
-                          borderRadius: pw.BorderRadius.circular(2 * PdfPageFormat.mm),
+    await Printing.layoutPdf(
+      name: 'SSC_Door_QR_Labels.pdf',
+      onLayout: (PdfPageFormat format) async {
+        final pdf = pw.Document();
+        for (var start = 0; start < selectable.length; start += 8) {
+          final batch = selectable.skip(start).take(8).toList();
+          pdf.addPage(
+            pw.Page(
+              pageFormat: PdfPageFormat.a4,
+              margin: const pw.EdgeInsets.all(12 * PdfPageFormat.mm),
+              build: (_) => pw.GridView(
+                crossAxisCount: 2,
+                childAspectRatio: 76 / 62,
+                children: batch.map((door) {
+                  return pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Image(
+                        images[door.qrId]!,
+                        width: 30 * PdfPageFormat.mm,
+                        height: 30 * PdfPageFormat.mm,
+                      ),
+                      pw.SizedBox(height: 1 * PdfPageFormat.mm),
+                      pw.Text(
+                        formatQrDoorId(door),
+                        style: pw.TextStyle(
+                          fontSize: 8,
+                          fontWeight: pw.FontWeight.bold,
                         ),
-                        child: pw.Column(
-                          crossAxisAlignment: pw.CrossAxisAlignment.center,
-                          mainAxisAlignment: pw.MainAxisAlignment.center,
-                          children: [
-                            pw.Container(
-                              width: qrSize,
-                              height: qrSize,
-                              color: PdfColors.white,
-                              child: pw.BarcodeWidget(
-                                barcode: pw.Barcode.qrCode(),
-                                data: door.qrId,
-                                width: qrSize,
-                                height: qrSize,
-                                drawText: false,
-                                color: PdfColors.black,
-                                backgroundColor: PdfColors.white,
-                              ),
-                            ),
-                            pw.SizedBox(height: 1.5 * PdfPageFormat.mm),
-                            pw.Text('QR ID: ${door.qrId}', maxLines: 1, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
-                            pw.SizedBox(height: 0.5 * PdfPageFormat.mm),
-                            pw.Text('Door ID: ${door.doorId}', maxLines: 1, style: const pw.TextStyle(fontSize: 7.5)),
-                            pw.SizedBox(height: 0.5 * PdfPageFormat.mm),
-                            pw.Text(door.location.isEmpty ? 'Unnamed door' : door.location, maxLines: 2, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 7.5)),
-                          ],
+                      ),
+                      pw.Text(
+                        'QR ID: ${door.qrId}',
+                        style: pw.TextStyle(
+                          fontSize: 8,
+                          fontWeight: pw.FontWeight.bold,
                         ),
-                      ))
-                  .toList(),
+                      ),
+                      pw.Text(
+                        door.location.isEmpty ? 'Unnamed door' : door.location,
+                        maxLines: 2,
+                        style: const pw.TextStyle(fontSize: 7),
+                        textAlign: pw.TextAlign.center,
+                      ),
+                    ],
+                  );
+                }).toList(),
+              ),
             ),
-          ));
+          );
         }
         return pdf.save();
       },
     );
   }
+
+  Future<pw.ImageProvider> _generateQrImage(String data) async {
+    final painter = QrPainter(
+      data: data,
+      version: QrVersions.auto,
+      gapless: true,
+    );
+
+    final byteData = await painter.toImageData(2048);
+    if (byteData == null) {
+      throw StateError('Unable to generate QR image data for $data');
+    }
+
+    final bytes = Uint8List.view(
+      byteData.buffer,
+      byteData.offsetInBytes,
+      byteData.lengthInBytes,
+    );
+    return pw.MemoryImage(bytes);
+  }
+}
+
+String formatQrDoorId(DoorModel door) {
+  final doorId = door.doorId.trim();
+  return 'Door ID: ${doorId.isEmpty ? '-' : doorId}';
 }
