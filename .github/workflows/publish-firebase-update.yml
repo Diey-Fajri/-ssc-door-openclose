@@ -1,0 +1,151 @@
+name: Publish GitHub Release Metadata to Firebase Remote Config
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish-update:
+    if: ${{ !github.event.release.draft && !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout release tag source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+
+      - name: Validate project secret
+        env:
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PROJECT_ID" ]]; then
+            echo "FIREBASE_PROJECT_ID secret is required" >&2
+            exit 1
+          fi
+          if [[ "$PROJECT_ID" != "ssc-door-openclose" ]]; then
+            echo "FIREBASE_PROJECT_ID must be ssc-door-openclose" >&2
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Validate release and extract APK
+        id: release
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          RELEASE_DATE: ${{ github.event.release.published_at }}
+          RELEASE_JSON: ${{ toJson(github.event.release) }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RELEASE_TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Invalid stable release tag: $RELEASE_TAG. Expected vMAJOR.MINOR.PATCH." >&2
+            exit 1
+          fi
+          VERSION="${BASH_REMATCH[1]}"
+
+          PUBSPEC_VERSION=$(grep -E '^version:' pubspec.yaml | head -n 1 | sed -E 's/^version:[[:space:]]*//' | tr -d "\r\n\"'")
+          if [[ ! "$PUBSPEC_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$ ]]; then
+            echo "Invalid pubspec version: $PUBSPEC_VERSION. Expected MAJOR.MINOR.PATCH+BUILD." >&2
+            exit 1
+          fi
+          PUBSPEC_NAME="${BASH_REMATCH[1]}"
+          BUILD_NUMBER="${BASH_REMATCH[2]}"
+
+          if [[ "$PUBSPEC_NAME" != "$VERSION" ]]; then
+            echo "Tag $RELEASE_TAG does not match pubspec.yaml version $PUBSPEC_NAME." >&2
+            exit 1
+          fi
+
+          APK_COUNT=$(jq '[.assets[] | select(.name | test("\\.apk$"; "i"))] | length' <<<"$RELEASE_JSON")
+          if [[ "$APK_COUNT" -ne 1 ]]; then
+            echo "Published release must contain exactly one Android APK asset; found $APK_COUNT." >&2
+            exit 1
+          fi
+
+          APK_NAME=$(jq -r '.assets[] | select(.name | test("\\.apk$"; "i")) | .name' <<<"$RELEASE_JSON")
+          APK_URL=$(jq -r '.assets[] | select(.name | test("\\.apk$"; "i")) | .browser_download_url' <<<"$RELEASE_JSON")
+          if [[ -z "$APK_URL" || "$APK_URL" == "null" ]]; then
+            echo "Published release APK has no valid browser_download_url." >&2
+            exit 1
+          fi
+          if [[ ! "$APK_URL" =~ ^https://github\.com/.+\.apk$ ]]; then
+            echo "Published release APK URL is not a valid GitHub HTTPS download URL: $APK_URL" >&2
+            exit 1
+          fi
+
+          echo "Validated tag $RELEASE_TAG at source commit ${GITHUB_SHA}"
+          echo "Validated pubspec $PUBSPEC_VERSION"
+          echo "APK asset: $APK_NAME"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_url=$APK_URL" >> "$GITHUB_OUTPUT"
+          echo "release_date=$RELEASE_DATE" >> "$GITHUB_OUTPUT"
+
+      - name: Publish Firebase Remote Config
+        env:
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          LATEST_VERSION: ${{ steps.release.outputs.version }}
+          LATEST_BUILD: ${{ steps.release.outputs.build }}
+          APK_URL: ${{ steps.release.outputs.apk_url }}
+          RELEASE_DATE: ${{ steps.release.outputs.release_date }}
+          RELEASE_NOTES: ${{ github.event.release.body }}
+          FORCE_UPDATE: ${{ vars.FORCE_UPDATE || 'false' }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$FORCE_UPDATE" != "true" && "$FORCE_UPDATE" != "false" ]]; then
+            echo "FORCE_UPDATE repository variable must be true or false; received an invalid value." >&2
+            exit 1
+          fi
+
+          TOKEN=$(gcloud auth print-access-token)
+          BASE="https://firebaseremoteconfig.googleapis.com/v1/projects/$PROJECT_ID/remoteConfig"
+
+          curl -fsS -D /tmp/remote-config.headers -o /tmp/remote-config.json \
+            -H "Authorization: Bearer $TOKEN" \
+            "$BASE"
+
+          ETAG=$(awk 'tolower($1) ~ /^etag:/ {gsub("\r", "", $2); print $2}' /tmp/remote-config.headers | tail -n 1)
+          if [[ -z "$ETAG" ]]; then
+            echo "Could not obtain Firebase Remote Config ETag" >&2
+            exit 1
+          fi
+
+          jq --arg version "$LATEST_VERSION" \
+             --argjson build "$LATEST_BUILD" \
+             --arg apk "$APK_URL" \
+             --arg date "$RELEASE_DATE" \
+             --arg notes "$RELEASE_NOTES" \
+             --arg force "$FORCE_UPDATE" '
+               .parameters.latest_version = {"defaultValue":{"value":$version}}
+               | .parameters.latest_build_number = {"defaultValue":{"value":($build|tostring)}}
+               | .parameters.minimum_supported_build = (.parameters.minimum_supported_build // {"defaultValue":{"value":"1"}})
+               | .parameters.release_notes = {"defaultValue":{"value":$notes}}
+               | .parameters.android_download_url = {"defaultValue":{"value":$apk}}
+               | .parameters.release_date = {"defaultValue":{"value":$date}}
+               | .parameters.force_update = {"defaultValue":{"value":$force}}
+             ' /tmp/remote-config.json > /tmp/remote-config.updated.json
+
+          curl -fsS -X PUT \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "If-Match: $ETAG" \
+            -H "Content-Type: application/json; UTF-8" \
+            --data-binary @/tmp/remote-config.updated.json \
+            "$BASE" > /dev/null
+
+          echo "Published Firebase Remote Config update metadata for $LATEST_VERSION build $LATEST_BUILD"
