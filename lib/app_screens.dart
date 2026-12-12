@@ -149,13 +149,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       final update = await fetchAppUpdate();
       if (!mounted || update == null) return;
       final packageInfo = await PackageInfo.fromPlatform();
-      if (!mounted || !hasNewerVersion(packageInfo.version, update)) return;
-      if (prefs.getString(lastNotifiedKey) == update.latestVersion) return;
+      final currentBuild = int.tryParse(packageInfo.buildNumber) ?? 0;
+      if (!mounted || !hasNewerBuild(currentBuild, update)) return;
+      final notifiedBuild = prefs.getInt(lastNotifiedKey) ?? 0;
+      if (notifiedBuild == update.latestBuildNumber &&
+          !requiresForcedUpdate(currentBuild, update))
+        return;
 
-      await prefs.setString(lastNotifiedKey, update.latestVersion);
+      await prefs.setInt(lastNotifiedKey, update.latestBuildNumber);
+      final forced = requiresForcedUpdate(currentBuild, update);
       await showDialog<void>(
         context: context,
-        barrierDismissible: false,
+        barrierDismissible: !forced,
         builder: (dialogContext) => AlertDialog(
           title: const Text('SSC DoorGuard Update'),
           content: Column(
@@ -165,7 +170,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               Text(
                 'Current: ${packageInfo.version} (${packageInfo.buildNumber})',
               ),
-              Text('Latest: ${update.latestVersion}'),
+              Text(
+                'Latest: ${update.latestVersion} (${update.latestBuildNumber})',
+              ),
               if (update.releaseNotes.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(update.releaseNotes),
@@ -173,10 +180,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('LATER'),
-            ),
+            if (!forced)
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('LATER'),
+              ),
             FilledButton(
               onPressed: () {
                 Navigator.pop(dialogContext);
@@ -199,10 +207,54 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     BuildContext callerContext,
   ) async {
     if (!Platform.isAndroid) {
-      final uri = Uri.parse(update.apkUrl);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (update.windowsUrl.isEmpty ||
+          !isValidUpdateDownloadUrl(update.windowsUrl)) {
+        ScaffoldMessenger.of(callerContext).showSnackBar(
+          const SnackBar(
+            content: Text('No valid Windows installer is available.'),
+          ),
+        );
+        return;
       }
+
+      await showDialog<void>(
+        context: callerContext,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Install Windows Update'),
+          content: const Text(
+            'Close SSC DoorGuard before running the installer. Your application data and configuration will be preserved.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('CANCEL'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                try {
+                  final directory = await getTemporaryDirectory();
+                  final installerPath =
+                      '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.exe';
+                  await Dio().download(update.windowsUrl, installerPath);
+                  if (!mounted) return;
+                  await OpenFilex.open(installerPath);
+                } catch (_) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(callerContext).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Unable to download or open the Windows installer.',
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: const Text('DOWNLOAD'),
+            ),
+          ],
+        ),
+      );
       return;
     }
 
@@ -1891,7 +1943,8 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
         return;
       }
 
-      if (!hasNewerVersion(_packageInfo!.version, update)) {
+      final currentBuild = int.tryParse(_packageInfo!.buildNumber) ?? 0;
+      if (!hasNewerBuild(currentBuild, update)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('You are using the latest version.')),
         );
@@ -1910,7 +1963,9 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
               Text(
                 'Current: ${_packageInfo!.version} (${_packageInfo!.buildNumber})',
               ),
-              Text('Latest: ${update.latestVersion}'),
+              Text(
+                'Latest: ${update.latestVersion} (${update.latestBuildNumber})',
+              ),
               if (update.releaseNotes.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(update.releaseNotes),
@@ -1947,9 +2002,41 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
                     );
                   }
                 } else {
-                  final uri = Uri.parse(update.apkUrl);
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  if (update.windowsUrl.isEmpty ||
+                      !isValidUpdateDownloadUrl(update.windowsUrl)) {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'No valid Windows installer is available.',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
+                  try {
+                    final directory = await getTemporaryDirectory();
+                    final installerPath =
+                        '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.exe';
+                    await Dio().download(update.windowsUrl, installerPath);
+                    if (!context.mounted) return;
+                    await OpenFilex.open(installerPath);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Close the app before completing Windows installation.',
+                        ),
+                      ),
+                    );
+                  } catch (_) {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Unable to download or open the Windows installer.',
+                        ),
+                      ),
+                    );
                   }
                 }
               },

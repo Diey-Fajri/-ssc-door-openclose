@@ -1,18 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:http/http.dart' as http;
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_remote_config/firebase_remote_config.dart';
 
 const githubOwner = 'Diey-Fajri';
 const githubRepository = '-ssc-door-openclose';
-const githubLatestReleaseUrl =
-    'https://api.github.com/repos/Diey-Fajri/-ssc-door-openclose/releases/latest';
 
 class AppUpdateException implements Exception {
   const AppUpdateException(this.message);
-
   final String message;
-
   @override
   String toString() => message;
 }
@@ -22,16 +18,25 @@ class AppUpdateInfo {
     required this.latestVersion,
     required this.apkUrl,
     required this.releaseNotes,
+    this.latestBuildNumber = 0,
+    this.minimumSupportedBuild = 0,
+    this.windowsUrl = '',
+    this.releaseDate = '',
+    this.forceUpdate = false,
   });
 
   final String latestVersion;
   final String apkUrl;
   final String releaseNotes;
+  final int latestBuildNumber;
+  final int minimumSupportedBuild;
+  final String windowsUrl;
+  final String releaseDate;
+  final bool forceUpdate;
 }
 
 String? parseStableReleaseVersion(String tagName) {
-  final match = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)$')
-      .firstMatch(tagName.trim());
+  final match = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)$').firstMatch(tagName.trim());
   if (match == null) return null;
   return '${match.group(1)}.${match.group(2)}.${match.group(3)}';
 }
@@ -46,95 +51,91 @@ int compareSemanticVersions(String left, String right) {
   return 0;
 }
 
+Future<void> initializeAppUpdateRemoteConfig() async {
+  final remoteConfig = FirebaseRemoteConfig.instance;
+  await remoteConfig.setConfigSettings(
+    RemoteConfigSettings(
+      fetchTimeout: const Duration(seconds: 15),
+      minimumFetchInterval: const Duration(hours: 1),
+    ),
+  );
+  await remoteConfig.setDefaults(const <String, dynamic>{
+    'latest_version': '1.0.0',
+    'latest_build_number': 1,
+    'minimum_supported_build': 1,
+    'release_notes': '',
+    'android_download_url': '',
+    'windows_download_url': '',
+    'release_date': '',
+    'force_update': false,
+  });
+}
+
 Future<AppUpdateInfo?> fetchAppUpdate() async {
   try {
-    final response = await http
-        .get(
-          Uri.parse(githubLatestReleaseUrl),
-          headers: const {
-            'Accept': 'application/vnd.github+json',
-            'X-GitHub-Api-Version': '2022-11-28',
-            'User-Agent': 'SSC-DoorGuard-App',
-          },
-        )
-        .timeout(const Duration(seconds: 15));
+    final remoteConfig = FirebaseRemoteConfig.instance;
+    await remoteConfig.setConfigSettings(
+      RemoteConfigSettings(
+        fetchTimeout: const Duration(seconds: 15),
+        minimumFetchInterval: Duration.zero,
+      ),
+    );
+    await remoteConfig.fetchAndActivate();
 
-    if (response.statusCode == 403 || response.statusCode == 429) {
-      throw const AppUpdateException(
-        'GitHub update service is temporarily busy. Please try again later.',
-      );
-    }
-    if (response.statusCode == 404) {
-      throw const AppUpdateException(
-        'No stable GitHub release is available yet.',
-      );
-    }
-    if (response.statusCode != 200) {
-      throw AppUpdateException(
-        'Unable to check updates (GitHub HTTP ${response.statusCode}).',
-      );
+    final latestVersion = remoteConfig.getString('latest_version').trim();
+    final latestBuild = remoteConfig.getInt('latest_build_number');
+    final minimumBuild = remoteConfig.getInt('minimum_supported_build');
+    final releaseNotes = remoteConfig.getString('release_notes').trim();
+    final androidUrl = remoteConfig.getString('android_download_url').trim();
+    final windowsUrl = remoteConfig.getString('windows_download_url').trim();
+    final releaseDate = remoteConfig.getString('release_date').trim();
+    final forceUpdate = remoteConfig.getBool('force_update');
+
+    if (latestVersion.isEmpty || latestBuild <= 0) {
+      throw const AppUpdateException('Firebase update metadata is incomplete.');
     }
 
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) {
-      throw const AppUpdateException('GitHub returned an invalid release response.');
+    if (androidUrl.isNotEmpty && !isValidUpdateDownloadUrl(androidUrl)) {
+      throw const AppUpdateException('The Android download URL is invalid.');
     }
-    if (decoded['draft'] == true || decoded['prerelease'] == true) {
-      return null;
-    }
-
-    final tagName = decoded['tag_name'] as String?;
-    if (tagName == null) {
-      throw const AppUpdateException('The latest release has no version tag.');
-    }
-    final version = parseStableReleaseVersion(tagName);
-    if (version == null) {
-      throw const AppUpdateException(
-        'The latest release tag is not in vMAJOR.MINOR.PATCH format.',
-      );
-    }
-
-    final assets = decoded['assets'];
-    if (assets is! List) {
-      throw const AppUpdateException('The latest release has no APK attachment.');
-    }
-
-    String? apkUrl;
-    for (final asset in assets) {
-      if (asset is! Map) continue;
-      final name = asset['name'] as String?;
-      final browserUrl = asset['browser_download_url'] as String?;
-      if (name != null &&
-          name.toLowerCase().endsWith('.apk') &&
-          browserUrl != null) {
-        apkUrl = browserUrl;
-        break;
-      }
-    }
-    if (apkUrl == null) {
-      throw const AppUpdateException('The latest release has no APK attachment.');
+    if (windowsUrl.isNotEmpty && !isValidUpdateDownloadUrl(windowsUrl)) {
+      throw const AppUpdateException('The Windows download URL is invalid.');
     }
 
     return AppUpdateInfo(
-      latestVersion: version,
-      apkUrl: apkUrl,
-      releaseNotes: decoded['body'] as String? ?? '',
+      latestVersion: latestVersion,
+      latestBuildNumber: latestBuild,
+      minimumSupportedBuild: minimumBuild,
+      apkUrl: androidUrl,
+      windowsUrl: windowsUrl,
+      releaseNotes: releaseNotes,
+      releaseDate: releaseDate,
+      forceUpdate: forceUpdate,
     );
   } on AppUpdateException {
     rethrow;
-  } on TimeoutException {
-    throw const AppUpdateException(
-      'The update check timed out. Check your internet connection.',
-    );
-  } on http.ClientException {
-    throw const AppUpdateException(
-      'No internet connection. Please try again.',
+  } on FirebaseException catch (error) {
+    throw AppUpdateException(
+      'Unable to fetch update metadata: ${error.message ?? error.code}',
     );
   } catch (_) {
-    throw const AppUpdateException(
-      'Unable to contact GitHub for app updates.',
-    );
+    throw const AppUpdateException('Unable to fetch update metadata.');
   }
+}
+
+bool isValidUpdateDownloadUrl(String value) {
+  final uri = Uri.tryParse(value);
+  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+}
+
+bool hasNewerBuild(int currentBuild, AppUpdateInfo update) {
+  return update.latestBuildNumber > currentBuild;
+}
+
+bool requiresForcedUpdate(int currentBuild, AppUpdateInfo update) {
+  return update.forceUpdate ||
+      (update.minimumSupportedBuild > 0 &&
+          update.minimumSupportedBuild > currentBuild);
 }
 
 bool hasNewerVersion(String currentVersion, AppUpdateInfo update) {

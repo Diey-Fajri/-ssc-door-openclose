@@ -1,9 +1,10 @@
-﻿import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'app_update.dart';
 import 'firebase_options.dart';
 import 'user_profile.dart';
 import 'screens/app_shell.dart';
@@ -15,6 +16,7 @@ Future<void> main() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    await initializeAppUpdateRemoteConfig();
     runApp(const MyApp());
   } catch (error) {
     runApp(FirebaseErrorApp(error: error));
@@ -197,14 +199,14 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           const SizedBox(height: 12),
                           const Text(
-                            'SSC',
+                            'SUNSHINE CENTRAL PENANG',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 52,
+                              fontSize: 28,
                               height: 1,
                               fontWeight: FontWeight.w900,
-                              letterSpacing: 1,
+                              letterSpacing: 0.5,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -248,10 +250,15 @@ class _LoginPageState extends State<LoginPage> {
                             keyboardType: TextInputType.emailAddress,
                             autofillHints: const [AutofillHints.email],
                             style: const TextStyle(color: Colors.white),
-                            decoration: _loginFieldDecoration('Email Address', Icons.person_rounded),
+                            decoration: _loginFieldDecoration(
+                              'Email Address',
+                              Icons.person_rounded,
+                            ),
                             validator: (value) {
-                              if (value == null || value.trim().isEmpty) return 'Enter your email.';
-                              if (!value.contains('@')) return 'Invalid email format.';
+                              if (value == null || value.trim().isEmpty)
+                                return 'Enter your email.';
+                              if (!value.contains('@'))
+                                return 'Invalid email format.';
                               return null;
                             },
                           ),
@@ -266,11 +273,20 @@ class _LoginPageState extends State<LoginPage> {
                               'Password',
                               Icons.lock_rounded,
                               suffixIcon: IconButton(
-                                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                                icon: Icon(_obscurePassword ? Icons.visibility_off_rounded : Icons.visibility_rounded, color: const Color(0xFFBCC7DB)),
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_off_rounded
+                                      : Icons.visibility_rounded,
+                                  color: const Color(0xFFBCC7DB),
+                                ),
                               ),
                             ),
-                            validator: (value) => value == null || value.isEmpty ? 'Enter your password.' : null,
+                            validator: (value) => value == null || value.isEmpty
+                                ? 'Enter your password.'
+                                : null,
                           ),
                           const SizedBox(height: 14),
                           Row(
@@ -288,38 +304,92 @@ class _LoginPageState extends State<LoginPage> {
                                 checkColor: Colors.white,
                               ),
                               const SizedBox(width: 8),
-                              const Text('Remember Me', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                              const Text(
+                                'Remember Me',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                               const Spacer(),
-                              TextButton(onPressed: () {}, child: const Text('Forgot Password?', style: TextStyle(color: Color(0xFFB487F3), fontWeight: FontWeight.w700))),
+                              TextButton(
+                                onPressed: () {},
+                                child: const Text(
+                                  'Forgot Password?',
+                                  style: TextStyle(
+                                    color: Color(0xFFB487F3),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                           if (_errorMessage != null) ...[
                             const SizedBox(height: 8),
-                            Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFF9DAA), fontWeight: FontWeight.w700)),
+                            Text(
+                              _errorMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xFFFF9DAA),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ],
                           const SizedBox(height: 18),
                           SizedBox(
                             height: 58,
                             child: FilledButton.icon(
-                              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF5E32D8), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFF5E32D8),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                              ),
                               onPressed: _isLoading ? null : _login,
-                              icon: _isLoading ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.login_rounded, size: 26),
-                              label: Text(_isLoading ? 'Signing in...' : 'Login', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                              icon: _isLoading
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(Icons.login_rounded, size: 26),
+                              label: Text(
+                                _isLoading ? 'Signing in...' : 'Login',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
                             ),
                           ),
                           const SizedBox(height: 38),
-                          const Icon(Icons.lock_rounded, color: Color(0xFF8A6CF4), size: 32),
+                          const Icon(
+                            Icons.lock_rounded,
+                            color: Color(0xFF8A6CF4),
+                            size: 32,
+                          ),
                           const SizedBox(height: 8),
                           const Text(
                             'SSC Security Control',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xFF7F8FB1), fontSize: 16, letterSpacing: 3),
+                            style: TextStyle(
+                              color: Color(0xFF7F8FB1),
+                              fontSize: 16,
+                              letterSpacing: 3,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           const Text(
                             'v1.0.0',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xFF64749A), fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                              color: Color(0xFF64749A),
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
                       ),
@@ -334,7 +404,11 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  InputDecoration _loginFieldDecoration(String label, IconData icon, {Widget? suffixIcon}) {
+  InputDecoration _loginFieldDecoration(
+    String label,
+    IconData icon, {
+    Widget? suffixIcon,
+  }) {
     return InputDecoration(
       labelText: label,
       labelStyle: const TextStyle(color: Color(0xFF9EA9C2)),
@@ -342,9 +416,18 @@ class _LoginPageState extends State<LoginPage> {
       fillColor: const Color(0xFF18335C).withValues(alpha: 0.78),
       prefixIcon: Icon(icon, color: Colors.white),
       suffixIcon: suffixIcon,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFF8A6CF4), width: 1.5)),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: Color(0xFF8A6CF4), width: 1.5),
+      ),
     );
   }
 }
@@ -436,14 +519,18 @@ class _UserSetupPageState extends State<UserSetupPage> {
     });
 
     try {
-      await FirebaseFirestore.instance.collection('users').doc(widget.user.uid).update({
-        'name': _nameController.text.trim(),
-        'badge': _badgeController.text.trim(),
-      });
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.user.uid)
+          .update({
+            'name': _nameController.text.trim(),
+            'badge': _badgeController.text.trim(),
+          });
     } on FirebaseException catch (error) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Unable to save profile: ${error.message ?? error.code}';
+          _errorMessage =
+              'Unable to save profile: ${error.message ?? error.code}';
         });
       }
     } catch (_) {
@@ -486,10 +573,14 @@ class _UserSetupPageState extends State<UserSetupPage> {
                         height: 136,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF8A6CF4).withValues(alpha: 0.14),
+                          color: const Color(
+                            0xFF8A6CF4,
+                          ).withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(28),
                           border: Border.all(
-                            color: const Color(0xFF8A6CF4).withValues(alpha: 0.32),
+                            color: const Color(
+                              0xFF8A6CF4,
+                            ).withValues(alpha: 0.32),
                           ),
                         ),
                         child: const Icon(
@@ -499,17 +590,39 @@ class _UserSetupPageState extends State<UserSetupPage> {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      const Text('USER SETUP', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                      const Text(
+                        'USER SETUP',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
                       const SizedBox(height: 8),
-                      const Text('Complete your security profile', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFADB9D5), fontWeight: FontWeight.w600)),
+                      const Text(
+                        'Complete your security profile',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFFADB9D5),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       const SizedBox(height: 32),
                       TextFormField(
                         controller: _nameController,
                         enabled: !_saving,
                         textCapitalization: TextCapitalization.words,
                         style: const TextStyle(color: Colors.white),
-                        decoration: _setupFieldDecoration('Full Name', Icons.person_outline_rounded),
-                        validator: (value) => value == null || value.trim().isEmpty ? 'Enter your full name.' : null,
+                        decoration: _setupFieldDecoration(
+                          'Full Name',
+                          Icons.person_outline_rounded,
+                        ),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? 'Enter your full name.'
+                            : null,
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
@@ -517,22 +630,54 @@ class _UserSetupPageState extends State<UserSetupPage> {
                         enabled: !_saving,
                         textCapitalization: TextCapitalization.characters,
                         style: const TextStyle(color: Colors.white),
-                        decoration: _setupFieldDecoration('Badge ID', Icons.badge_outlined),
-                        validator: (value) => value == null || value.trim().isEmpty ? 'Enter your badge ID.' : null,
+                        decoration: _setupFieldDecoration(
+                          'Badge ID',
+                          Icons.badge_outlined,
+                        ),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? 'Enter your badge ID.'
+                            : null,
                       ),
                       if (_errorMessage != null) ...[
                         const SizedBox(height: 14),
-                        Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFF9DAA), fontWeight: FontWeight.w700)),
+                        Text(
+                          _errorMessage!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Color(0xFFFF9DAA),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ],
                       const SizedBox(height: 24),
                       SizedBox(
                         height: 56,
                         child: FilledButton(
-                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF5E32D8), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF5E32D8),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
                           onPressed: _saving ? null : _save,
                           child: _saving
-                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                              : const Text('SAVE & CONTINUE', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'SAVE & CONTINUE',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
                         ),
                       ),
                     ],
@@ -553,9 +698,18 @@ class _UserSetupPageState extends State<UserSetupPage> {
       filled: true,
       fillColor: const Color(0xFF18335C).withValues(alpha: 0.78),
       prefixIcon: Icon(icon, color: Colors.white),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFF8A6CF4), width: 1.5)),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: Color(0xFF8A6CF4), width: 1.5),
+      ),
     );
   }
 }
@@ -568,10 +722,15 @@ class ProfileGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('users').doc(user.uid).snapshots(),
+      stream: FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
 
         if (snapshot.hasError) {
@@ -628,7 +787,8 @@ class ProfileErrorPage extends StatelessWidget {
     var denied = false;
     if (error is FirebaseException) {
       final firebaseError = error as FirebaseException;
-      denied = firebaseError.code == 'permission-denied' ||
+      denied =
+          firebaseError.code == 'permission-denied' ||
           firebaseError.code == 'PERMISSION_DENIED';
     }
 
