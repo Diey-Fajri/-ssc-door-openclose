@@ -2,7 +2,6 @@ import 'admin_config.dart';
 import 'admin_screens.dart';
 import 'app_theme.dart';
 import 'door_model.dart';
-import 'door_screens.dart';
 import 'reusable_widgets.dart';
 import 'user_profile.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -21,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_update.dart';
 import 'event_history_report.dart';
+import 'door_screens.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.profile});
