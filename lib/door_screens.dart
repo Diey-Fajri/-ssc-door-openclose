@@ -8,7 +8,11 @@ import 'reusable_widgets.dart';
 import 'user_profile.dart';
 
 class DoorCollectionPage extends StatelessWidget {
-  const DoorCollectionPage({super.key, required this.category, required this.profile});
+  const DoorCollectionPage({
+    super.key,
+    required this.category,
+    required this.profile,
+  });
 
   final String category;
   final UserProfile profile;
@@ -29,7 +33,11 @@ class DoorCollectionPage extends StatelessWidget {
         stream: query.snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return EmptyState(icon: Icons.cloud_off_outlined, title: 'Unable to load doors', message: snapshot.error.toString());
+            return EmptyState(
+              icon: Icons.cloud_off_outlined,
+              title: 'Unable to load doors',
+              message: snapshot.error.toString(),
+            );
           }
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -38,7 +46,10 @@ class DoorCollectionPage extends StatelessWidget {
           final allOpened = snapshot.data!.docs
               .map(DoorModel.fromSnapshot)
               .toList();
-          final doors = DoorModel.openedForLocationType(allOpened, locationType);
+          final doors = DoorModel.openedForLocationType(
+            allOpened,
+            locationType,
+          );
 
           if (doors.isEmpty) {
             return EmptyState(
@@ -64,8 +75,16 @@ class DoorCollectionPage extends StatelessWidget {
               ),
               Container(
                 width: double.infinity,
-                padding: EdgeInsets.fromLTRB(20, 14, 20, 14 + MediaQuery.paddingOf(context).bottom),
-                decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: AppColors.border))),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  14 + MediaQuery.paddingOf(context).bottom,
+                ),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: AppColors.border)),
+                ),
                 child: Text(
                   'Total opened doors  •  ${doors.length}',
                   textAlign: TextAlign.center,
@@ -96,34 +115,72 @@ class _DoorCard extends StatelessWidget {
             Container(
               width: 46,
               height: 46,
-              decoration: BoxDecoration(color: AppColors.openedSoft, borderRadius: BorderRadius.circular(14)),
-              child: const Icon(Icons.door_front_door_outlined, color: AppColors.opened),
+              decoration: BoxDecoration(
+                color: AppColors.openedSoft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.door_front_door_outlined,
+                color: AppColors.opened,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(door.location, style: const TextStyle(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
-                Text('Door ID: ${door.doorId.isEmpty ? '-' : door.doorId}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-                const SizedBox(height: 4),
-                FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                  future: door.lastHistoryId.isEmpty
-                      ? null
-                      : FirebaseFirestore.instance.collection('door_history').doc(door.lastHistoryId).get(),
-                  builder: (context, snapshot) {
-                    final data = snapshot.data?.data();
-                    final timestamp = data?['timestamp'];
-                    final name = data?['user_name'] as String? ?? '';
-                    if (timestamp is! Timestamp) {
-                      return const Text('Opening details unavailable', style: TextStyle(color: AppColors.muted, fontSize: 12));
-                    }
-                    final local = timestamp.toDate().toUtc().add(const Duration(hours: 8));
-                    final date = '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
-                    final time = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-                    return Text('Opened $date $time${name.isEmpty ? '' : ' • Opening By: $name'}', style: const TextStyle(color: AppColors.opened, fontWeight: FontWeight.w700, fontSize: 12));
-                  },
-                ),
-              ]),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    door.location,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Door ID: ${door.doorId.isEmpty ? '-' : door.doorId}',
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                    future: door.lastHistoryId.isEmpty
+                        ? null
+                        : FirebaseFirestore.instance
+                              .collection('door_history')
+                              .doc(door.lastHistoryId)
+                              .get(),
+                    builder: (context, snapshot) {
+                      final data = snapshot.data?.data();
+                      final timestamp = data?['timestamp'];
+                      final name = data?['user_name'] as String? ?? '';
+                      if (timestamp is! Timestamp) {
+                        return const Text(
+                          'Opening details unavailable',
+                          style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 12,
+                          ),
+                        );
+                      }
+                      final local = timestamp.toDate().toUtc().add(
+                        const Duration(hours: 8),
+                      );
+                      final date =
+                          '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+                      final time =
+                          '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                      return Text(
+                        'Opened $date $time${name.isEmpty ? '' : ' • Opening By: $name'}',
+                        style: const TextStyle(
+                          color: AppColors.opened,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
             const SizedBox(width: 8),
             const StatusBadge(status: 'opened', compact: true),
@@ -158,7 +215,10 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Door Details')),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance.collection('doors').doc(widget.door.documentId).snapshots(),
+        stream: FirebaseFirestore.instance
+            .collection('doors')
+            .doc(widget.door.documentId)
+            .snapshots(),
         builder: (context, snapshot) {
           final current = snapshot.hasData && snapshot.data!.exists
               ? DoorModel.fromSnapshot(snapshot.data!)
@@ -177,9 +237,8 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
                           Expanded(
                             child: Text(
                               current.location,
-                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w900,
-                                  ),
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w900),
                             ),
                           ),
                           StatusBadge(status: current.status),
@@ -193,7 +252,9 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
                       StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                         stream: snapshot.hasData
                             ? (() {
-                                final id = snapshot.data!.data()?['last_history_id'] as String?;
+                                final id =
+                                    snapshot.data!.data()?['last_history_id']
+                                        as String?;
                                 if (id == null || id.isEmpty) {
                                   return null;
                                 }
@@ -205,10 +266,12 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
                             : null,
                         builder: (context, historySnapshot) {
                           final data = snapshot.data?.data();
-                          final lastHistoryId = data?['last_history_id'] as String?;
+                          final lastHistoryId =
+                              data?['last_history_id'] as String?;
 
                           if (snapshot.hasData &&
-                              (lastHistoryId == null || lastHistoryId.isEmpty)) {
+                              (lastHistoryId == null ||
+                                  lastHistoryId.isEmpty)) {
                             return const _DetailRow(
                               label: 'Opened By',
                               value: 'Legacy door — no history record',
@@ -261,9 +324,18 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton.icon(
-                            onPressed: _updating ? null : () => _changeStatus(current, 'opened'),
+                            onPressed: _updating
+                                ? null
+                                : () => _changeStatus(current, 'opened'),
                             icon: _updating
-                                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
                                 : const Icon(Icons.lock_open_rounded),
                             label: const Text('OPEN DOOR'),
                           ),
@@ -272,9 +344,22 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton.icon(
-                            onPressed: _updating ? null : () => _changeStatus(current, 'closed'),
+                            onPressed: _updating
+                                ? null
+                                : () => _changeStatus(current, 'closed'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFC62828),
+                              foregroundColor: Colors.white,
+                            ),
                             icon: _updating
-                                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
                                 : const Icon(Icons.lock_rounded),
                             label: const Text('CLOSE DOOR'),
                           ),
@@ -315,11 +400,16 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
 
         final latest = DoorModel.fromSnapshot(doorSnapshot);
         final previousStatus = latest.status;
-        if (latest.status == newStatus) throw Exception('Door status has already changed');
-        if (latest.status != 'closed' && latest.status != 'opened') throw Exception('Invalid current door status');
+        if (latest.status == newStatus)
+          throw Exception('Door status has already changed');
+        if (latest.status != 'closed' && latest.status != 'opened')
+          throw Exception('Invalid current door status');
         if (!latest.active) throw Exception('Door is inactive');
 
-        transaction.update(doorRef, {'status': newStatus, 'last_history_id': historyRef.id});
+        transaction.update(doorRef, {
+          'status': newStatus,
+          'last_history_id': historyRef.id,
+        });
         transaction.set(historyRef, {
           'door_id': latest.doorId,
           'qr_id': latest.qrId,
@@ -333,7 +423,15 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
       });
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(newStatus == 'opened' ? 'Door opened successfully' : 'Door closed successfully')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            newStatus == 'opened'
+                ? 'Door opened successfully'
+                : 'Door closed successfully',
+          ),
+        ),
+      );
       widget.onStatusChanged?.call();
       if (widget.onStatusChanged != null && mounted) {
         Navigator.of(context).pop();
@@ -343,10 +441,14 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
       final message = error.code == 'permission-denied'
           ? 'Permission denied. Verify your account is active and this door is allowed by Firestore rules.'
           : 'Unable to update door: ${error.message ?? error.code}';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
       if (mounted) setState(() => _updating = false);
     }
@@ -365,8 +467,22 @@ class _DetailRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 112, child: Text(label, style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600))),
-          Expanded(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w800))),
+          SizedBox(
+            width: 112,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.muted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
         ],
       ),
     );

@@ -289,6 +289,32 @@ service cloud.firestore {
           && request.resource.data.changed_fields is map;
     }
 
+    match /app_updates/current {
+      allow get: if signedIn();
+      allow list: if false;
+
+      allow create, update: if isAdmin()
+          && request.resource.data.keys().hasOnly([
+            'latestVersion', 'releaseNotes', 'apkUrl', 'windowsUrl',
+            'forceUpdate', 'minimumVersion', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'latestVersion', 'releaseNotes', 'apkUrl',
+            'forceUpdate', 'minimumVersion', 'updatedAt'
+          ])
+          && request.resource.data.latestVersion is string
+          && request.resource.data.latestVersion.size() > 0
+          && request.resource.data.releaseNotes is string
+          && request.resource.data.apkUrl is string
+          && request.resource.data.forceUpdate is bool
+          && request.resource.data.minimumVersion is string
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.updatedAt == request.time
+          && (!('windowsUrl' in request.resource.data.keys()) || request.resource.data.windowsUrl is string);
+
+      allow delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

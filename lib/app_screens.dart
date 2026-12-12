@@ -17,6 +17,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:dio/dio.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 
 import 'app_update.dart';
 import 'event_history_report.dart';
@@ -31,34 +34,15 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+class _AppShellState extends State<AppShell> {
   int _index = 0;
-  final MobileScannerController _scannerController = MobileScannerController();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeCheckForUpdateOnStart();
     });
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _scannerController.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _scannerController.start();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      _scannerController.stop();
-    }
   }
 
   @override
@@ -73,7 +57,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (canMonitor) EventLogPage(profile: widget.profile),
       QrScannerPage(
         profile: widget.profile,
-        controller: _scannerController,
+        active: _index == 2,
         onDoorStatusChanged: () => setState(() => _index = 0),
       ),
       ProfilePage(profile: widget.profile),
@@ -149,50 +133,111 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       final update = await fetchAppUpdate();
       if (!mounted || update == null) return;
       final packageInfo = await PackageInfo.fromPlatform();
-      final currentBuild = int.tryParse(packageInfo.buildNumber) ?? 0;
-      if (!mounted || !hasNewerBuild(currentBuild, update)) return;
-      final notifiedBuild = prefs.getInt(lastNotifiedKey) ?? 0;
-      if (notifiedBuild == update.latestBuildNumber &&
-          !requiresForcedUpdate(currentBuild, update))
+      final currentVersion = packageInfo.version.trim();
+      if (!hasNewerVersion(currentVersion, update)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You are using the latest version.')),
+        );
         return;
+      }
 
-      await prefs.setInt(lastNotifiedKey, update.latestBuildNumber);
-      final forced = requiresForcedUpdate(currentBuild, update);
+      final forced = requiresForcedVersionUpdate(currentVersion, update);
       await showDialog<void>(
         context: context,
         barrierDismissible: !forced,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('SSC DoorGuard Update'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Current: ${packageInfo.version} (${packageInfo.buildNumber})',
-              ),
-              Text(
-                'Latest: ${update.latestVersion} (${update.latestBuildNumber})',
-              ),
-              if (update.releaseNotes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(update.releaseNotes),
+        builder: (dialogContext) => PopScope(
+          canPop: !forced,
+          child: AlertDialog(
+            title: const Text('SSC DoorGuard Update'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Current: ${packageInfo.version}',
+                ),
+                Text(
+                  'Latest: ${update.latestVersion}',
+                ),
+                if (update.releaseNotes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(update.releaseNotes),
+                ],
               ],
+            ),
+            actions: [
+              if (!forced)
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('LATER'),
+                ),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  if (Platform.isAndroid) {
+                    try {
+                      final directory = await getTemporaryDirectory();
+                      final apkPath =
+                          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.apk';
+                      await Dio().download(update.apkUrl, apkPath);
+                      if (!context.mounted) return;
+                      await OpenFilex.open(
+                        apkPath,
+                        type: 'application/vnd.android.package-archive',
+                      );
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Unable to download or open the APK update.',
+                          ),
+                        ),
+                      );
+                    }
+                  } else {
+                    if (update.windowsUrl.isEmpty ||
+                        !isValidUpdateDownloadUrl(update.windowsUrl)) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'No valid Windows installer is available.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    try {
+                      final directory = await getTemporaryDirectory();
+                      final installerPath =
+                          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.exe';
+                      await Dio().download(update.windowsUrl, installerPath);
+                      if (!context.mounted) return;
+                      await OpenFilex.open(installerPath);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Close the app before completing Windows installation.',
+                          ),
+                        ),
+                      );
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Unable to download or open the Windows installer.',
+                          ),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('UPDATE NOW'),
+              ),
             ],
           ),
-          actions: [
-            if (!forced)
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('LATER'),
-              ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                _downloadAndOpenUpdate(update, context);
-              },
-              child: const Text('UPDATE NOW'),
-            ),
-          ],
         ),
       );
     } on AppUpdateException {
@@ -206,7 +251,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     AppUpdateInfo update,
     BuildContext callerContext,
   ) async {
-    if (!Platform.isAndroid) {
+    if (defaultTargetPlatform != TargetPlatform.android) {
       if (update.windowsUrl.isEmpty ||
           !isValidUpdateDownloadUrl(update.windowsUrl)) {
         ScaffoldMessenger.of(callerContext).showSnackBar(
@@ -600,7 +645,7 @@ class _EventLogPageState extends State<EventLogPage> {
             onPressed: _pickDate,
           ),
           IconButton(
-            tooltip: 'Download Excel / CSV',
+            tooltip: 'Download Excel',
             icon: _isExporting
                 ? const SizedBox(
                     width: 22,
@@ -907,16 +952,16 @@ class _EventLogPageState extends State<EventLogPage> {
       }
 
       final cycles = eventLogCycles(events);
-      final bytes = Uint8List.fromList(buildEventHistoryCsv(cycles));
+      final bytes = Uint8List.fromList(buildEventHistoryXlsx(cycles));
 
       String fileName;
       if (startDate != null && endDate != null) {
         fileName =
-            'SSC_EventLog_${_fileDate(startDate)}_to_${_fileDate(endDate)}.csv';
+            'SSC_EventLog_${_fileDate(startDate)}_to_${_fileDate(endDate)}.xlsx';
       } else if (latestLimit != null) {
-        fileName = 'SSC_EventLog_Latest_$latestLimit.csv';
+        fileName = 'SSC_EventLog_Latest_$latestLimit.xlsx';
       } else {
-        fileName = 'SSC_EventLog_All_Dates.csv';
+        fileName = 'SSC_EventLog_All_Dates.xlsx';
       }
 
       if (Platform.isAndroid) {
@@ -1054,24 +1099,82 @@ class QrScannerPage extends StatefulWidget {
     super.key,
     required this.profile,
     this.onDoorStatusChanged,
-    required this.controller,
+    this.active = true,
   });
 
   final UserProfile profile;
   final VoidCallback? onDoorStatusChanged;
-  final MobileScannerController controller;
+  final bool active;
 
   @override
   State<QrScannerPage> createState() => _QrScannerPageState();
 }
 
-class _QrScannerPageState extends State<QrScannerPage> {
-  MobileScannerController get _controller => widget.controller;
+class _QrScannerPageState extends State<QrScannerPage>
+    with WidgetsBindingObserver {
+  late final MobileScannerController _controller = MobileScannerController(
+    autoStart: false,
+  );
   bool _processing = false;
+  bool _startInProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _startScanner());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant QrScannerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active == widget.active) return;
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _startScanner());
+    } else {
+      unawaited(_stopScanner());
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_controller.stop());
+    unawaited(_controller.dispose());
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!widget.active) {
+      unawaited(_stopScanner());
+    } else if (state == AppLifecycleState.resumed) {
+      _startScanner();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      unawaited(_stopScanner());
+    }
+  }
+
+  Future<void> _startScanner() async {
+    if (!mounted || !widget.active || _startInProgress) return;
+    _startInProgress = true;
+    try {
+      await _controller.start();
+    } catch (_) {
+      // The scanner UI handles unavailable/permission states.
+    } finally {
+      _startInProgress = false;
+    }
+  }
+
+  Future<void> _stopScanner() async {
+    _startInProgress = false;
+    try {
+      await _controller.stop();
+    } catch (_) {}
   }
 
   Future<void> _handleQr(String qrId) async {
@@ -1124,6 +1227,13 @@ class _QrScannerPageState extends State<QrScannerPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.active) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: SizedBox.shrink(),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -1139,6 +1249,7 @@ class _QrScannerPageState extends State<QrScannerPage> {
         children: [
           MobileScanner(
             controller: _controller,
+            useAppLifecycleState: false,
             errorBuilder: (context, error) => Container(
               color: const Color(0xFF18202E),
               alignment: Alignment.center,
@@ -1775,8 +1886,7 @@ class _OpenedDoorTile extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -1943,106 +2053,107 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
         return;
       }
 
-      final currentBuild = int.tryParse(_packageInfo!.buildNumber) ?? 0;
-      if (!hasNewerBuild(currentBuild, update)) {
+      final currentVersion = _packageInfo!.version.trim();
+      if (!hasNewerVersion(currentVersion, update)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('You are using the latest version.')),
         );
         return;
       }
 
+      final forced = requiresForcedVersionUpdate(currentVersion, update);
       await showDialog<void>(
         context: context,
-        barrierDismissible: true,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('SSC DoorGuard Update'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Current: ${_packageInfo!.version} (${_packageInfo!.buildNumber})',
-              ),
-              Text(
-                'Latest: ${update.latestVersion} (${update.latestBuildNumber})',
-              ),
-              if (update.releaseNotes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(update.releaseNotes),
+        barrierDismissible: !forced,
+        builder: (dialogContext) => PopScope(
+          canPop: !forced,
+          child: AlertDialog(
+            title: const Text('SSC DoorGuard Update'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Current: ${_packageInfo!.version}'),
+                Text('Latest: ${update.latestVersion}'),
+                if (update.releaseNotes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(update.releaseNotes),
+                ],
               ],
+            ),
+            actions: [
+              if (!forced)
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('LATER'),
+                ),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  if (Platform.isAndroid) {
+                    try {
+                      final directory = await getTemporaryDirectory();
+                      final apkPath =
+                          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.apk';
+                      await Dio().download(update.apkUrl, apkPath);
+                      if (!context.mounted) return;
+                      await OpenFilex.open(
+                        apkPath,
+                        type: 'application/vnd.android.package-archive',
+                      );
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Unable to download or open the APK update.',
+                          ),
+                        ),
+                      );
+                    }
+                  } else {
+                    if (update.windowsUrl.isEmpty ||
+                        !isValidUpdateDownloadUrl(update.windowsUrl)) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'No valid Windows installer is available.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    try {
+                      final directory = await getTemporaryDirectory();
+                      final installerPath =
+                          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.exe';
+                      await Dio().download(update.windowsUrl, installerPath);
+                      if (!context.mounted) return;
+                      await OpenFilex.open(installerPath);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Close the app before completing Windows installation.',
+                          ),
+                        ),
+                      );
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Unable to download or open the Windows installer.',
+                          ),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('UPDATE NOW'),
+              ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('LATER'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                Navigator.pop(dialogContext);
-                if (Platform.isAndroid) {
-                  try {
-                    final directory = await getTemporaryDirectory();
-                    final apkPath =
-                        '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.apk';
-                    await Dio().download(update.apkUrl, apkPath);
-                    if (!context.mounted) return;
-                    await OpenFilex.open(
-                      apkPath,
-                      type: 'application/vnd.android.package-archive',
-                    );
-                  } catch (_) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Unable to download or open the APK update.',
-                        ),
-                      ),
-                    );
-                  }
-                } else {
-                  if (update.windowsUrl.isEmpty ||
-                      !isValidUpdateDownloadUrl(update.windowsUrl)) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'No valid Windows installer is available.',
-                        ),
-                      ),
-                    );
-                    return;
-                  }
-                  try {
-                    final directory = await getTemporaryDirectory();
-                    final installerPath =
-                        '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.exe';
-                    await Dio().download(update.windowsUrl, installerPath);
-                    if (!context.mounted) return;
-                    await OpenFilex.open(installerPath);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Close the app before completing Windows installation.',
-                        ),
-                      ),
-                    );
-                  } catch (_) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Unable to download or open the Windows installer.',
-                        ),
-                      ),
-                    );
-                  }
-                }
-              },
-              child: const Text('UPDATE NOW'),
-            ),
-          ],
         ),
       );
     } catch (error) {
@@ -2050,9 +2161,9 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
       final message = error is AppUpdateException
           ? error.message
           : 'Unable to check for app updates.';
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
     }
   }
 
@@ -2194,7 +2305,1177 @@ class _ModernBottomNavigationBar extends StatelessWidget {
               ),
           ],
         ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to export records: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  String _fileDate(DateTime value) =>
+      '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
+  Future<void> _showExportOptions() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Download Event Log',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.date_range_rounded),
+                title: const Text('Date to Date'),
+                subtitle: const Text('Select a start and end date'),
+                onTap: () => Navigator.pop(sheetContext, 'range'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.history_toggle_off_rounded),
+                title: const Text('All Dates'),
+                subtitle: const Text('Export the complete event history'),
+                onTap: () => Navigator.pop(sheetContext, 'all'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.new_releases_outlined),
+                title: const Text('Latest Records'),
+                subtitle: const Text('Export the 500 latest events'),
+                onTap: () => Navigator.pop(sheetContext, 'latest'),
+              ),
+            ],
+          ),
+        ),
       ),
+    );
+
+    if (choice == 'range') {
+      final range = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020),
+        lastDate: DateTime.now().add(const Duration(days: 365)),
+        initialDateRange: DateTimeRange(
+          start:
+              _selectedDate ?? DateTime.now().subtract(const Duration(days: 7)),
+          end: _selectedDate ?? DateTime.now(),
+        ),
+      );
+      if (range != null)
+        await _exportExcel(context, startDate: range.start, endDate: range.end);
+    } else if (choice == 'all') {
+      await _exportExcel(context);
+    } else if (choice == 'latest') {
+      await _exportExcel(context, latestLimit: 500);
+    }
+  }
+
+  String _formatDate(DateTime value) {
+    final day = value.day.toString().padLeft(2, '0');
+    final month = value.month.toString().padLeft(2, '0');
+    return '$day/$month/${value.year}';
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null && mounted) setState(() => _selectedDate = picked);
+  }
+}
+
+class QrScannerPage extends StatefulWidget {
+  const QrScannerPage({
+    super.key,
+    required this.profile,
+    this.onDoorStatusChanged,
+    this.active = true,
+  });
+
+  final UserProfile profile;
+  final VoidCallback? onDoorStatusChanged;
+  final bool active;
+
+  @override
+  State<QrScannerPage> createState() => _QrScannerPageState();
+}
+
+class _QrScannerPageState extends State<QrScannerPage>
+    with WidgetsBindingObserver {
+  late final MobileScannerController _controller = MobileScannerController(
+    autoStart: false,
+  );
+  bool _processing = false;
+  bool _startInProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _startScanner());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant QrScannerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active == widget.active) return;
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _startScanner());
+    } else {
+      unawaited(_stopScanner());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_controller.stop());
+    unawaited(_controller.dispose());
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!widget.active) {
+      unawaited(_stopScanner());
+    } else if (state == AppLifecycleState.resumed) {
+      _startScanner();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      unawaited(_stopScanner());
+    }
+  }
+
+  Future<void> _startScanner() async {
+    if (!mounted || !widget.active || _startInProgress) return;
+    _startInProgress = true;
+    try {
+      await _controller.start();
+    } catch (_) {
+      // The scanner UI handles unavailable/permission states.
+    } finally {
+      _startInProgress = false;
+    }
+  }
+
+  Future<void> _stopScanner() async {
+    _startInProgress = false;
+    try {
+      await _controller.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _handleQr(String qrId) async {
+    if (_processing) return;
+    setState(() => _processing = true);
+
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('doors')
+          .doc(qrId)
+          .get();
+      if (!snapshot.exists) throw Exception('Door not found for QR ID: $qrId');
+
+      final door = DoorModel.fromSnapshot(snapshot);
+      if (!door.active) throw Exception('This door is inactive');
+      if (door.qrId != qrId) throw Exception('QR ID mismatch');
+
+      await _controller.stop();
+      if (!mounted) return;
+
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => DoorDetailsPage(
+            door: door,
+            profile: widget.profile,
+            onStatusChanged: widget.onDoorStatusChanged,
+          ),
+        ),
+      );
+
+      if (mounted) await _controller.start();
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      final message = error.code == 'permission-denied'
+          ? 'Permission denied. Your account must be active and the deployed Firestore rules must allow door reads.'
+          : 'Unable to read scanned door: ${error.message ?? error.code}';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) setState(() => _processing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.active) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: SizedBox.shrink(),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        title: const Text(
+          'Scan QR',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
+        ),
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          MobileScanner(
+            controller: _controller,
+            useAppLifecycleState: false,
+            errorBuilder: (context, error) => Container(
+              color: const Color(0xFF18202E),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(32),
+              child: GlassCard(
+                color: Colors.white.withValues(alpha: 0.12),
+                child: const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.no_photography_outlined,
+                      size: 38,
+                      color: Colors.white,
+                    ),
+                    SizedBox(height: 12),
+                    Text(
+                      'Camera unavailable',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Please allow camera permission and try again.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            onDetect: (capture) {
+              final code = capture.barcodes.firstOrNull;
+              final value = code?.rawValue;
+              if (value != null && value.isNotEmpty) _handleQr(value);
+            },
+          ),
+          Container(color: Colors.black.withValues(alpha: 0.20)),
+          Center(
+            child: Container(
+              width: 260,
+              height: 260,
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.90),
+                  width: 2,
+                ),
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.ice.withValues(alpha: 0.20),
+                    blurRadius: 18,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: const Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: EdgeInsets.only(top: 14),
+                  child: Text(
+                    'SCAN DOOR QR',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 18,
+            right: 18,
+            child: ValueListenableBuilder<MobileScannerState>(
+              valueListenable: _controller,
+              builder: (context, state, _) {
+                final isOn = state.torchState == TorchState.on;
+                final unavailable = state.torchState == TorchState.unavailable;
+                return GestureDetector(
+                  onTap: unavailable
+                      ? null
+                      : () async {
+                          try {
+                            await _controller.toggleTorch();
+                          } catch (_) {
+                            if (!mounted) return;
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Flashlight could not be changed',
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    height: 64,
+                    constraints: const BoxConstraints(minWidth: 112),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      gradient: isOn
+                          ? const LinearGradient(
+                              colors: [Color(0xFFE9F6D9), Color(0xFFDFF2EC)],
+                            )
+                          : LinearGradient(
+                              colors: [
+                                Colors.white.withValues(alpha: 0.88),
+                                AppColors.ice.withValues(alpha: 0.88),
+                              ],
+                            ),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.95),
+                        width: 1.5,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.16),
+                          blurRadius: 16,
+                          offset: const Offset(0, 7),
+                        ),
+                      ],
+                    ),
+                    child: Opacity(
+                      opacity: unavailable ? 0.45 : 1,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isOn
+                                ? Icons.flashlight_on_rounded
+                                : Icons.flashlight_off_rounded,
+                            color: isOn ? AppColors.opened : AppColors.navyDark,
+                            size: 28,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            isOn ? 'ON' : 'OFF',
+                            style: TextStyle(
+                              color: isOn
+                                  ? AppColors.opened
+                                  : AppColors.navyDark,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 24,
+            child: GlassCard(
+              color: Colors.white.withValues(alpha: 0.92),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Text(
+                _processing
+                    ? 'Updating door status...'
+                    : 'Align the QR code inside the frame',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.text,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({super.key, required this.profile});
+  final UserProfile profile;
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    return GlassBackground(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 20, 18, 24),
+        children: [
+          const Text(
+            'Profile',
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+              color: AppColors.text,
+            ),
+          ),
+          const SizedBox(height: 18),
+          GlassCard(
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      colors: [AppColors.lavender, AppColors.ice],
+                    ),
+                    border: Border.all(color: Colors.white, width: 3),
+                  ),
+                  child: Center(
+                    child: Text(
+                      widget.profile.name.isEmpty
+                          ? 'U'
+                          : widget.profile.name.substring(0, 1).toUpperCase(),
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.navyDark,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.profile.name.isEmpty
+                            ? 'User'
+                            : widget.profile.name,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.text,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        user?.email ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _openEditProfile,
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('EDIT PROFILE'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _ProfileMenu(
+                  icon: Icons.person_outline_rounded,
+                  label: 'My Account',
+                  detail: widget.profile.badge.isEmpty
+                      ? 'No badge set'
+                      : widget.profile.badge,
+                ),
+                const Divider(
+                  height: 1,
+                  indent: 58,
+                  endIndent: 18,
+                  color: Color(0xFFF0F1F6),
+                ),
+                _ProfileMenu(
+                  icon: Icons.settings_outlined,
+                  label: 'App Settings',
+                  detail: 'Preferences',
+                ),
+                const Divider(
+                  height: 1,
+                  indent: 58,
+                  endIndent: 18,
+                  color: Color(0xFFF0F1F6),
+                ),
+                const _AboutAppMenu(),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          OutlinedButton.icon(
+            onPressed: () async => FirebaseAuth.instance.signOut(),
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Logout'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.danger,
+              minimumSize: const Size.fromHeight(52),
+              side: const BorderSide(color: Color(0xFFEAC6CE)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              backgroundColor: Colors.white.withValues(alpha: 0.55),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openEditProfile() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final formKey = GlobalKey<FormState>();
+    final nameController = TextEditingController(text: widget.profile.name);
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        var saving = false;
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            Future<void> saveProfile() async {
+              if (!formKey.currentState!.validate()) return;
+              setDialogState(() => saving = true);
+              try {
+                await FirebaseFirestore.instance
+                    .collection('users')
+                    .doc(user.uid)
+                    .update({'name': nameController.text.trim()});
+                if (!dialogContext.mounted) return;
+                Navigator.pop(dialogContext);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Profile updated successfully')),
+                );
+              } on FirebaseException catch (error) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      error.code == 'permission-denied'
+                          ? 'Permission denied. Your profile could not be updated.'
+                          : 'Unable to save profile: ${error.message ?? error.code}',
+                    ),
+                  ),
+                );
+              } catch (_) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  const SnackBar(content: Text('Unable to save profile.')),
+                );
+              } finally {
+                if (dialogContext.mounted) {
+                  setDialogState(() => saving = false);
+                }
+              }
+            }
+
+            return AlertDialog(
+              backgroundColor: Colors.white.withValues(alpha: 0.96),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              title: const Text(
+                'Edit Profile',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              content: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameController,
+                      enabled: !saving,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Full Name',
+                        prefixIcon: Icon(Icons.person_outline_rounded),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Full name cannot be empty.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      initialValue: widget.profile.badge,
+                      enabled: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Badge ID',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      initialValue: widget.profile.active
+                          ? 'Active'
+                          : 'Inactive',
+                      enabled: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Account Status',
+                        prefixIcon: Icon(Icons.verified_user_outlined),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: saving ? null : saveProfile,
+                  child: saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('SAVE'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    nameController.dispose();
+  }
+}
+
+class _ProfileMenu extends StatelessWidget {
+  const _ProfileMenu({
+    required this.icon,
+    required this.label,
+    required this.detail,
+    this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final String detail;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppColors.ice.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, size: 20, color: AppColors.navyDark),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.text,
+                ),
+              ),
+            ),
+            Text(
+              detail,
+              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.muted,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OpenedDoorTile extends StatelessWidget {
+  const _OpenedDoorTile({required this.door});
+  final DoorModel door;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(16));
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                const Color(0xFFEAF2FC).withValues(alpha: 0.82),
+                Colors.white.withValues(alpha: 0.46),
+              ],
+            ),
+            borderRadius: radius,
+            border: Border.all(color: Colors.white.withValues(alpha: 0.88)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF7D93B5).withValues(alpha: 0.10),
+                blurRadius: 12,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD5E2F2).withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.75),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.apartment_rounded,
+                  color: Color(0xFF3D638F),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      door.location.isEmpty ? 'Unnamed door' : door.location,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF2A3A52),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Door ID: ${door.doorId.isEmpty ? '-' : door.doorId}',
+                      style: const TextStyle(
+                        color: Color(0xFF6E7A8D),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                      future: door.lastHistoryId.isEmpty
+                          ? null
+                          : FirebaseFirestore.instance
+                                .collection('door_history')
+                                .doc(door.lastHistoryId)
+                                .get(),
+                      builder: (context, historySnapshot) {
+                        final data = historySnapshot.data?.data();
+                        final timestamp = data?['timestamp'];
+                        final name = data?['user_name'] as String? ?? '';
+                        if (timestamp is Timestamp) {
+                          return Text(
+                            'Opened ${_formatMalaysiaTime(timestamp.toDate())}${name.isEmpty ? '' : ' • Opening By: $name'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.opened,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11,
+                            ),
+                          );
+                        }
+                        return const Text(
+                          'Opening details unavailable',
+                          style: TextStyle(
+                            color: AppColors.muted,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const StatusBadge(status: 'opened', compact: true),
+            ],
+          ),
+        ),
+      );
+  }
+}
+
+class _OpenedGroupHeader extends StatelessWidget {
+  const _OpenedGroupHeader({required this.title, required this.count});
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                color: AppColors.text,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: AppColors.lavender,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              '$count',
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                color: AppColors.navyDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeShortcut extends StatelessWidget {
+  const _HomeShortcut({
+    required this.title,
+    required this.icon,
+    required this.color,
+    required this.background,
+    required this.onTap,
+  });
+  final String title;
+  final IconData icon;
+  final Color color;
+  final Color background;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(16));
+    return InkWell(
+      onTap: onTap,
+      borderRadius: radius,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: Container(
+            height: 58,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  background.withValues(alpha: 0.82),
+                  Colors.white.withValues(alpha: 0.42),
+                ],
+              ),
+              borderRadius: radius,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.90),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF829BB8).withValues(alpha: 0.16),
+                  blurRadius: 18,
+                  spreadRadius: 1,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.white.withValues(alpha: 0.52),
+                  blurRadius: 8,
+                  offset: const Offset(-3, -3),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: color, size: 24),
+                const SizedBox(width: 7),
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatMalaysiaTime(DateTime value) {
+  final local = value.toUtc().add(const Duration(hours: 8));
+  final hour = local.hour.toString().padLeft(2, '0');
+  final minute = local.minute.toString().padLeft(2, '0');
+  return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year} $hour:$minute';
+}
+
+class _AboutAppMenu extends StatefulWidget {
+  const _AboutAppMenu();
+
+  @override
+  State<_AboutAppMenu> createState() => _AboutAppMenuState();
+}
+
+class _AboutAppMenuState extends State<_AboutAppMenu> {
+  String _detail = 'Checking versionâ€¦';
+  PackageInfo? _packageInfo;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final info = await PackageInfo.fromPlatform();
+    if (!mounted) return;
+    setState(() {
+      _packageInfo = info;
+      _detail = 'SSC DoorGuard • Version ${info.version} (${info.buildNumber})';
+    });
+  }
+
+  Future<void> _checkForUpdate() async {
+    if (_packageInfo == null) await _load();
+    if (!mounted || _packageInfo == null) return;
+
+    try {
+      final update = await fetchAppUpdate();
+      if (!mounted) return;
+      if (update == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to check for app updates.')),
+        );
+        return;
+      }
+
+      final currentVersion = _packageInfo!.version.trim();
+      if (!hasNewerVersion(currentVersion, update)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You are using the latest version.')),
+        );
+        return;
+      }
+
+      final forced = requiresForcedVersionUpdate(currentVersion, update);
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: !forced,
+        builder: (dialogContext) => PopScope(
+          canPop: !forced,
+          child: AlertDialog(
+            title: const Text('SSC DoorGuard Update'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Current: ${_packageInfo!.version}'),
+                Text('Latest: ${update.latestVersion}'),
+                if (update.releaseNotes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(update.releaseNotes),
+                ],
+              ],
+            ),
+            actions: [
+              if (!forced)
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('LATER'),
+                ),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  if (Platform.isAndroid) {
+                    try {
+                      final directory = await getTemporaryDirectory();
+                      final apkPath =
+                          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.apk';
+                      await Dio().download(update.apkUrl, apkPath);
+                      if (!context.mounted) return;
+                      await OpenFilex.open(
+                        apkPath,
+                        type: 'application/vnd.android.package-archive',
+                      );
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Unable to download or open the APK update.',
+                          ),
+                        ),
+                      );
+                    }
+                  } else {
+                    if (update.windowsUrl.isEmpty ||
+                        !isValidUpdateDownloadUrl(update.windowsUrl)) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'No valid Windows installer is available.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    try {
+                      final directory = await getTemporaryDirectory();
+                      final installerPath =
+                          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.exe';
+                      await Dio().download(update.windowsUrl, installerPath);
+                      if (!context.mounted) return;
+                      await OpenFilex.open(installerPath);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Close the app before completing Windows installation.',
+                          ),
+                        ),
+                      );
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Unable to download or open the Windows installer.',
+                          ),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('UPDATE NOW'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is AppUpdateException
+          ? error.message
+          : 'Unable to check for app updates.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _ProfileMenu(
+      icon: Icons.info_outline_rounded,
+      label: 'About App',
+      detail: _detail,
+      onTap: _checkForUpdate,
     );
   }
 }

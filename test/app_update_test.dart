@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ssc_door_openclose/app_update.dart';
 
@@ -69,5 +70,89 @@ void main() {
     );
     expect(isValidUpdateDownloadUrl('http://github.com/app.apk'), isFalse);
     expect(isValidUpdateDownloadUrl('not a url'), isFalse);
+  });
+
+  test('uses the fixed app_updates/current document path', () {
+    expect(appUpdatesCollection, 'app_updates');
+    expect(appUpdatesDocument, 'current');
+    expect(appUpdatesDocumentPath, 'app_updates/current');
+  });
+
+  test('maps all Firestore update fields exactly', () {
+    final timestamp = Timestamp.fromDate(DateTime.utc(2026, 12, 12));
+    final update = mapAppUpdateDocument(<String, dynamic>{
+      'latestVersion': '1.0.1',
+      'releaseNotes': 'SSC DoorGuard v1.0.1',
+      'apkUrl': 'https://github.com/Diey-Fajri/-ssc-door-openclose/releases/download/v1.0.1/app-release.apk',
+      'windowsUrl': 'https://github.com/Diey-Fajri/-ssc-door-openclose/releases/download/v1.0.1/app-release.exe',
+      'forceUpdate': false,
+      'minimumVersion': '1.0.0',
+      'updatedAt': timestamp,
+    });
+
+    expect(update.latestVersion, '1.0.1');
+    expect(update.releaseNotes, 'SSC DoorGuard v1.0.1');
+    expect(update.apkUrl, startsWith('https://'));
+    expect(update.windowsUrl, startsWith('https://'));
+    expect(update.forceUpdate, isFalse);
+    expect(update.minimumVersion, '1.0.0');
+    expect(update.updatedAt, timestamp.toDate());
+  });
+
+  test('handles missing and invalid Firestore update documents', () {
+    expect(
+      () => mapAppUpdateDocument(null),
+      throwsA(isA<AppUpdateException>()),
+    );
+    expect(
+      () => mapAppUpdateDocument(<String, dynamic>{
+        'latestVersion': '1.0.1',
+        'releaseNotes': 'Fix',
+        'apkUrl': 'http://example.com/app.apk',
+        'forceUpdate': false,
+        'minimumVersion': '',
+        'updatedAt': Timestamp.now(),
+      }),
+      throwsA(isA<AppUpdateException>()),
+    );
+    expect(
+      () => mapAppUpdateDocument(<String, dynamic>{
+        'latestVersion': 'not-a-version',
+        'releaseNotes': 'Fix',
+        'apkUrl': 'https://example.com/app.apk',
+        'forceUpdate': false,
+        'minimumVersion': '',
+        'updatedAt': Timestamp.now(),
+      }),
+      throwsA(isA<AppUpdateException>()),
+    );
+  });
+
+  test('distinguishes optional and forced Firestore updates', () {
+    const optional = AppUpdateInfo(
+      latestVersion: '1.0.1',
+      apkUrl: 'https://example.com/app.apk',
+      releaseNotes: 'Optional fix',
+    );
+    expect(requiresForcedVersionUpdate('1.0.0', optional), isFalse);
+
+    const forced = AppUpdateInfo(
+      latestVersion: '1.0.1',
+      apkUrl: 'https://example.com/app.apk',
+      releaseNotes: 'Required fix',
+      forceUpdate: true,
+    );
+    expect(requiresForcedVersionUpdate('1.0.0', forced), isTrue);
+  });
+
+  test('enforces minimumVersion by semantic version', () {
+    const minimum = AppUpdateInfo(
+      latestVersion: '1.1.0',
+      apkUrl: 'https://example.com/app.apk',
+      releaseNotes: 'Required minimum',
+      minimumVersion: '1.0.5',
+    );
+    expect(requiresMinimumVersionUpdate('1.0.4', minimum), isTrue);
+    expect(requiresMinimumVersionUpdate('1.0.5', minimum), isFalse);
   });
 }

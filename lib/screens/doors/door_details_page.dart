@@ -156,6 +156,10 @@ class _DoorDetailsPageState extends State<DoorDetailsPage> {
                             onPressed: _updating
                                 ? null
                                 : () => _changeStatus(current, 'closed'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFC62828),
+                              foregroundColor: Colors.white,
+                            ),
                             icon: _updating
                                 ? const SizedBox(
                                     width: 18,

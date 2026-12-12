@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_remote_config/firebase_remote_config.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 const githubOwner = 'Diey-Fajri';
 const githubRepository = '-ssc-door-openclose';
+
+const appUpdatesCollection = 'app_updates';
+const appUpdatesDocument = 'current';
+const appUpdatesDocumentPath = 'app_updates/current';
 
 class AppUpdateException implements Exception {
   const AppUpdateException(this.message);
@@ -18,103 +22,211 @@ class AppUpdateInfo {
     required this.latestVersion,
     required this.apkUrl,
     required this.releaseNotes,
+    this.forceUpdate = false,
+    this.minimumVersion = '',
+    this.updatedAt,
     this.latestBuildNumber = 0,
     this.minimumSupportedBuild = 0,
     this.windowsUrl = '',
     this.releaseDate = '',
-    this.forceUpdate = false,
   });
 
   final String latestVersion;
   final String apkUrl;
   final String releaseNotes;
+  final bool forceUpdate;
+  final String minimumVersion;
+  final DateTime? updatedAt;
+
+  // Kept for existing Windows and legacy UI compatibility.
   final int latestBuildNumber;
   final int minimumSupportedBuild;
   final String windowsUrl;
   final String releaseDate;
-  final bool forceUpdate;
 }
 
 String? parseStableReleaseVersion(String tagName) {
-  final match = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)$').firstMatch(tagName.trim());
+  final normalized = tagName.trim().replaceFirst(RegExp(r'^v'), '');
+  final match = RegExp(r'^([0-9]+(?:\.[0-9]+){0,})(?:\+[0-9A-Za-z.-]+)?$')
+      .firstMatch(normalized);
   if (match == null) return null;
-  return '${match.group(1)}.${match.group(2)}.${match.group(3)}';
+  return match.group(1);
+}
+
+class _ComparableVersion {
+  const _ComparableVersion(this.core, this.prerelease);
+
+  final List<int> core;
+  final List<String> prerelease;
+}
+
+_ComparableVersion _parseComparableVersion(String version) {
+  var normalized = version.trim().replaceFirst(RegExp(r'^v'), '');
+  if (normalized.isEmpty) throw const FormatException('Invalid semantic version');
+
+  normalized = normalized.split('+').first;
+  final parts = normalized.split('-');
+  final coreText = parts.first;
+  final prereleaseText = parts.length > 1 ? parts.sublist(1).join('-') : '';
+  if (coreText.isEmpty) throw const FormatException('Invalid semantic version');
+
+  final coreParts = coreText.split('.');
+  if (coreParts.isEmpty || coreParts.any((part) => !RegExp(r'^\d+$').hasMatch(part))) {
+    throw const FormatException('Invalid semantic version');
+  }
+
+  final core = coreParts.map(int.parse).toList();
+  while (core.length < 3) {
+    core.add(0);
+  }
+
+  final prerelease = prereleaseText.isEmpty
+      ? <String>[]
+      : prereleaseText.split('.');
+  if (prerelease.any((identifier) => identifier.isEmpty)) {
+    throw const FormatException('Invalid semantic version');
+  }
+
+  return _ComparableVersion(core, prerelease);
 }
 
 int compareSemanticVersions(String left, String right) {
-  final leftParts = left.split('.').map(int.parse).toList();
-  final rightParts = right.split('.').map(int.parse).toList();
-  for (var i = 0; i < 3; i++) {
-    final difference = leftParts[i].compareTo(rightParts[i]);
+  final leftVersion = _parseComparableVersion(left);
+  final rightVersion = _parseComparableVersion(right);
+
+  final length = leftVersion.core.length > rightVersion.core.length
+      ? leftVersion.core.length
+      : rightVersion.core.length;
+  for (var i = 0; i < length; i++) {
+    final leftPart = i < leftVersion.core.length ? leftVersion.core[i] : 0;
+    final rightPart = i < rightVersion.core.length ? rightVersion.core[i] : 0;
+    final difference = leftPart.compareTo(rightPart);
     if (difference != 0) return difference;
+  }
+
+  if (leftVersion.prerelease.isEmpty && rightVersion.prerelease.isEmpty) return 0;
+  if (leftVersion.prerelease.isEmpty) return 1;
+  if (rightVersion.prerelease.isEmpty) return -1;
+
+  final prereleaseLength = leftVersion.prerelease.length > rightVersion.prerelease.length
+      ? leftVersion.prerelease.length
+      : rightVersion.prerelease.length;
+  for (var i = 0; i < prereleaseLength; i++) {
+    if (i >= leftVersion.prerelease.length) return -1;
+    if (i >= rightVersion.prerelease.length) return 1;
+
+    final leftIdentifier = leftVersion.prerelease[i];
+    final rightIdentifier = rightVersion.prerelease[i];
+    final leftNumeric = int.tryParse(leftIdentifier);
+    final rightNumeric = int.tryParse(rightIdentifier);
+
+    if (leftNumeric != null && rightNumeric != null) {
+      final difference = leftNumeric.compareTo(rightNumeric);
+      if (difference != 0) return difference;
+    } else if (leftNumeric != null) {
+      return -1;
+    } else if (rightNumeric != null) {
+      return 1;
+    } else {
+      final difference = leftIdentifier.compareTo(rightIdentifier);
+      if (difference != 0) return difference;
+    }
   }
   return 0;
 }
 
-Future<void> initializeAppUpdateRemoteConfig() async {
-  final remoteConfig = FirebaseRemoteConfig.instance;
-  await remoteConfig.setConfigSettings(
-    RemoteConfigSettings(
-      fetchTimeout: const Duration(seconds: 15),
-      minimumFetchInterval: const Duration(hours: 1),
-    ),
+AppUpdateInfo mapAppUpdateDocument(Map<String, dynamic>? data) {
+  if (data == null) {
+    throw const AppUpdateException('Update metadata document is missing.');
+  }
+
+  final latestVersion = data['latestVersion'];
+  final releaseNotes = data['releaseNotes'];
+  final apkUrl = data['apkUrl'];
+  final forceUpdate = data['forceUpdate'];
+  final minimumVersion = data['minimumVersion'];
+  final updatedAt = data['updatedAt'];
+  final windowsUrl = data['windowsUrl'];
+
+  if (latestVersion is! String || latestVersion.trim().isEmpty) {
+    throw const AppUpdateException('Firebase update metadata is incomplete.');
+  }
+  if (releaseNotes is! String) {
+    throw const AppUpdateException('Firebase update metadata is invalid.');
+  }
+  if (apkUrl is! String) {
+    throw const AppUpdateException('Firebase update metadata is invalid.');
+  }
+  if (forceUpdate is! bool) {
+    throw const AppUpdateException('Firebase update metadata is invalid.');
+  }
+  if (minimumVersion is! String) {
+    throw const AppUpdateException('Firebase update metadata is invalid.');
+  }
+  if (updatedAt is! Timestamp) {
+    throw const AppUpdateException('Firebase update metadata is invalid.');
+  }
+
+  final normalizedLatest = latestVersion.trim();
+  try {
+    _parseComparableVersion(normalizedLatest);
+  } on FormatException {
+    throw const AppUpdateException('The latest version is invalid.');
+  }
+
+  final normalizedMinimum = minimumVersion.trim();
+  if (normalizedMinimum.isNotEmpty) {
+    try {
+      _parseComparableVersion(normalizedMinimum);
+    } on FormatException {
+      throw const AppUpdateException('The minimum version is invalid.');
+    }
+  }
+
+  final normalizedUrl = apkUrl.trim();
+  if (normalizedUrl.isEmpty || !isValidUpdateDownloadUrl(normalizedUrl)) {
+    throw const AppUpdateException('The Android download URL is invalid.');
+  }
+
+  if (windowsUrl != null && windowsUrl is! String) {
+    throw const AppUpdateException('Firebase update metadata is invalid.');
+  }
+
+  final normalizedWindowsUrl = windowsUrl is String ? windowsUrl.trim() : '';
+  if (normalizedWindowsUrl.isNotEmpty &&
+      !isValidUpdateDownloadUrl(normalizedWindowsUrl)) {
+    throw const AppUpdateException('The Windows download URL is invalid.');
+  }
+
+  return AppUpdateInfo(
+    latestVersion: normalizedLatest,
+    releaseNotes: releaseNotes.trim(),
+    apkUrl: normalizedUrl,
+    forceUpdate: forceUpdate,
+    minimumVersion: normalizedMinimum,
+    updatedAt: updatedAt.toDate(),
+    windowsUrl: normalizedWindowsUrl,
   );
-  await remoteConfig.setDefaults(const <String, dynamic>{
-    'latest_version': '1.0.0',
-    'latest_build_number': 1,
-    'minimum_supported_build': 1,
-    'release_notes': '',
-    'android_download_url': '',
-    'windows_download_url': '',
-    'release_date': '',
-    'force_update': false,
-  });
 }
 
 Future<AppUpdateInfo?> fetchAppUpdate() async {
   try {
-    final remoteConfig = FirebaseRemoteConfig.instance;
-    await remoteConfig.setConfigSettings(
-      RemoteConfigSettings(
-        fetchTimeout: const Duration(seconds: 15),
-        minimumFetchInterval: Duration.zero,
-      ),
-    );
-    await remoteConfig.fetchAndActivate();
-
-    final latestVersion = remoteConfig.getString('latest_version').trim();
-    final latestBuild = remoteConfig.getInt('latest_build_number');
-    final minimumBuild = remoteConfig.getInt('minimum_supported_build');
-    final releaseNotes = remoteConfig.getString('release_notes').trim();
-    final androidUrl = remoteConfig.getString('android_download_url').trim();
-    final windowsUrl = remoteConfig.getString('windows_download_url').trim();
-    final releaseDate = remoteConfig.getString('release_date').trim();
-    final forceUpdate = remoteConfig.getBool('force_update');
-
-    if (latestVersion.isEmpty || latestBuild <= 0) {
-      throw const AppUpdateException('Firebase update metadata is incomplete.');
+    final snapshot = await FirebaseFirestore.instance
+        .collection(appUpdatesCollection)
+        .doc(appUpdatesDocument)
+        .get();
+    if (!snapshot.exists) {
+      return null;
     }
-
-    if (androidUrl.isNotEmpty && !isValidUpdateDownloadUrl(androidUrl)) {
-      throw const AppUpdateException('The Android download URL is invalid.');
-    }
-    if (windowsUrl.isNotEmpty && !isValidUpdateDownloadUrl(windowsUrl)) {
-      throw const AppUpdateException('The Windows download URL is invalid.');
-    }
-
-    return AppUpdateInfo(
-      latestVersion: latestVersion,
-      latestBuildNumber: latestBuild,
-      minimumSupportedBuild: minimumBuild,
-      apkUrl: androidUrl,
-      windowsUrl: windowsUrl,
-      releaseNotes: releaseNotes,
-      releaseDate: releaseDate,
-      forceUpdate: forceUpdate,
-    );
+    return mapAppUpdateDocument(snapshot.data());
   } on AppUpdateException {
     rethrow;
   } on FirebaseException catch (error) {
+    if (error.code == 'permission-denied') {
+      throw const AppUpdateException(
+        'Update metadata permission denied. Please update Firestore rules.',
+      );
+    }
     throw AppUpdateException(
       'Unable to fetch update metadata: ${error.message ?? error.code}',
     );
@@ -139,5 +251,49 @@ bool requiresForcedUpdate(int currentBuild, AppUpdateInfo update) {
 }
 
 bool hasNewerVersion(String currentVersion, AppUpdateInfo update) {
-  return compareSemanticVersions(update.latestVersion, currentVersion) > 0;
+  try {
+    return compareSemanticVersions(update.latestVersion, currentVersion) > 0;
+  } on FormatException {
+    return false;
+  }
+}
+
+bool requiresMinimumVersionUpdate(
+  String currentVersion,
+  AppUpdateInfo update,
+) {
+  if (update.minimumVersion.isEmpty) return false;
+  try {
+    return compareSemanticVersions(update.minimumVersion, currentVersion) > 0;
+  } on FormatException {
+    return false;
+  }
+}
+
+bool requiresForcedVersionUpdate(
+  String currentVersion,
+  AppUpdateInfo update,
+) {
+  return update.forceUpdate ||
+      requiresMinimumVersionUpdate(currentVersion, update);
+}
+
+Future<bool> validateDownloadedApkFile(String path) async {
+  try {
+    final file = File(path);
+    if (!path.toLowerCase().endsWith('.apk') || !await file.exists()) {
+      return false;
+    }
+    final length = await file.length();
+    if (length < 128) return false;
+
+    final handle = await file.open(mode: FileMode.read);
+    final signature = await handle.read(4);
+    await handle.close();
+    return signature.length == 4 &&
+        signature[0] == 0x50 &&
+        signature[1] == 0x4b;
+  } catch (_) {
+    return false;
+  }
 }

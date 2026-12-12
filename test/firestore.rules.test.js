@@ -49,6 +49,9 @@ beforeEach(async function () {
       qr_id: 'SSC-D0002', door_id: 'D0002', location: 'Office',
       zone: 'B', status: 'opened', active: true,
     });
+    await setDoc(doc(db, 'users/1g9B2LlXKuWwrvQggXg8IBW6qCD3'), {
+      name: 'Administrator', badge: 'ADMIN', role: 'admin', active: true,
+    });
   });
 });
 
@@ -356,5 +359,49 @@ describe('Classification', function () {
     const db = testEnv.authenticatedContext('inactive1').firestore();
     await assertFails(getDocs(collection(db, 'doors')));
     await assertFails(getDocs(collection(db, 'door_history')));
+  });
+});
+
+describe('App update metadata', function () {
+  it('Active users can read app_updates/current', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'app_updates/current'), {
+        latestVersion: '1.0.1',
+        releaseNotes: 'Fix',
+        apkUrl: 'https://example.com/app.apk',
+        forceUpdate: false,
+        minimumVersion: '',
+        updatedAt: serverTimestamp(),
+      });
+    });
+    const db = testEnv.authenticatedContext('staff1').firestore();
+    await assertSucceeds(getDoc(doc(db, 'app_updates/current')));
+  });
+
+  it('Inactive and normal users cannot modify update metadata', async function () {
+    const staffDb = testEnv.authenticatedContext('staff1').firestore();
+    await assertFails(setDoc(doc(staffDb, 'app_updates/current'), {
+      latestVersion: '1.0.2', releaseNotes: 'Unauthorized',
+      apkUrl: 'https://example.com/app.apk', forceUpdate: false,
+      minimumVersion: '', updatedAt: serverTimestamp(),
+    }));
+
+    const inactiveDb = testEnv.authenticatedContext('inactive1').firestore();
+    await assertSucceeds(getDoc(doc(inactiveDb, 'app_updates/current')));
+  });
+
+  it('Fixed administrator can create and update valid metadata', async function () {
+    const db = testEnv.authenticatedContext('1g9B2LlXKuWwrvQggXg8IBW6qCD3').firestore();
+    await assertSucceeds(setDoc(doc(db, 'app_updates/current'), {
+      latestVersion: '1.0.1', releaseNotes: 'Admin release',
+      apkUrl: 'https://example.com/app.apk', forceUpdate: false,
+      minimumVersion: '', updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(db, 'app_updates/current'), {
+      latestVersion: '1.0.2', releaseNotes: 'Admin update',
+      apkUrl: 'https://example.com/app.apk', forceUpdate: true,
+      minimumVersion: '1.0.1', updatedAt: serverTimestamp(),
+    }));
+    await assertFails(deleteDoc(doc(db, 'app_updates/current')));
   });
 });

@@ -4,7 +4,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
-import 'app_update.dart';
 import 'firebase_options.dart';
 import 'user_profile.dart';
 import 'screens/app_shell.dart';
@@ -16,7 +15,6 @@ Future<void> main() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-    await initializeAppUpdateRemoteConfig();
     runApp(const MyApp());
   } catch (error) {
     runApp(FirebaseErrorApp(error: error));

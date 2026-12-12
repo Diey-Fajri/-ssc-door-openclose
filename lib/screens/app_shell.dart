@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:flutter/foundation.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -27,34 +27,15 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+class _AppShellState extends State<AppShell> {
   int _index = 0;
-  final MobileScannerController _scannerController = MobileScannerController();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _maybeCheckForUpdateOnStart(),
     );
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _scannerController.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _scannerController.start();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      _scannerController.stop();
-    }
   }
 
   @override
@@ -69,7 +50,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (canMonitor) EventLogPage(profile: widget.profile),
       QrScannerPage(
         profile: widget.profile,
-        controller: _scannerController,
+        active: _index == 2,
         onDoorStatusChanged: () => setState(() => _index = 0),
       ),
       ProfilePage(profile: widget.profile),
@@ -139,54 +120,53 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final lastCheck = prefs.getInt(lastCheckKey) ?? 0;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - lastCheck < const Duration(hours: 24).inMilliseconds) return;
-    await prefs.setInt(lastCheckKey, now);
     try {
       final update = await fetchAppUpdate();
       if (!mounted || update == null) return;
       final packageInfo = await PackageInfo.fromPlatform();
-      final currentBuild = int.tryParse(packageInfo.buildNumber) ?? 0;
-      if (!mounted || !hasNewerBuild(currentBuild, update)) return;
-      final notifiedBuild = prefs.getInt(lastNotifiedKey) ?? 0;
-      if (notifiedBuild == update.latestBuildNumber &&
-          !requiresForcedUpdate(currentBuild, update))
+      final currentVersion = packageInfo.version.trim();
+      await prefs.setInt(lastCheckKey, now);
+      if (!mounted || !hasNewerVersion(currentVersion, update)) return;
+      final notifiedVersion = prefs.getString(lastNotifiedKey) ?? '';
+      if (notifiedVersion == update.latestVersion &&
+          !requiresForcedVersionUpdate(currentVersion, update))
         return;
-      await prefs.setInt(lastNotifiedKey, update.latestBuildNumber);
-      final forced = requiresForcedUpdate(currentBuild, update);
+      await prefs.setString(lastNotifiedKey, update.latestVersion);
+      final forced = requiresForcedVersionUpdate(currentVersion, update);
       await showDialog<void>(
         context: context,
         barrierDismissible: !forced,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('SSC DoorGuard Update'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Current: ${packageInfo.version} (${packageInfo.buildNumber})',
-              ),
-              Text(
-                'Latest: ${update.latestVersion} (${update.latestBuildNumber})',
-              ),
-              if (update.releaseNotes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(update.releaseNotes),
+        builder: (dialogContext) => PopScope(
+          canPop: !forced,
+          child: AlertDialog(
+            title: const Text('SSC DoorGuard Update'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Current: ${packageInfo.version}'),
+                Text('Latest: ${update.latestVersion}'),
+                if (update.releaseNotes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(update.releaseNotes),
+                ],
               ],
+            ),
+            actions: [
+              if (!forced)
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('LATER'),
+                ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _downloadAndOpenUpdate(update, context);
+                },
+                child: const Text('UPDATE NOW'),
+              ),
             ],
           ),
-          actions: [
-            if (!forced)
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('LATER'),
-              ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                _downloadAndOpenUpdate(update, context);
-              },
-              child: const Text('UPDATE NOW'),
-            ),
-          ],
         ),
       );
     } on AppUpdateException {
@@ -197,7 +177,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     AppUpdateInfo update,
     BuildContext callerContext,
   ) async {
-    if (!Platform.isAndroid) {
+    if (defaultTargetPlatform != TargetPlatform.android) {
       if (update.windowsUrl.isEmpty ||
           !isValidUpdateDownloadUrl(update.windowsUrl)) {
         ScaffoldMessenger.of(callerContext).showSnackBar(
