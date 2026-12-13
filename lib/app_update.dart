@@ -46,11 +46,34 @@ class AppUpdateInfo {
 }
 
 String? parseStableReleaseVersion(String tagName) {
-  final normalized = tagName.trim().replaceFirst(RegExp(r'^v'), '');
-  final match = RegExp(r'^([0-9]+(?:\.[0-9]+){0,})(?:\+[0-9A-Za-z.-]+)?$')
-      .firstMatch(normalized);
-  if (match == null) return null;
-  return match.group(1);
+  var normalized = tagName.trim().replaceFirst(
+    RegExp(r'^v', caseSensitive: false),
+    '',
+  );
+  if (normalized.isEmpty) return null;
+
+  final metadataIndex = normalized.indexOf('+');
+  if (metadataIndex >= 0) {
+    final metadata = normalized.substring(metadataIndex + 1);
+    if (metadata.isEmpty ||
+        metadata.split('.').any((identifier) =>
+            identifier.isEmpty ||
+            !RegExp(r'^[0-9A-Za-z-]+$').hasMatch(identifier))) {
+      return null;
+    }
+    normalized = normalized.substring(0, metadataIndex);
+  }
+
+  if (normalized.contains('-')) return null;
+  final coreParts = normalized.split('.');
+  if (coreParts.isEmpty ||
+      coreParts.any((part) =>
+          part.isEmpty ||
+          !RegExp(r'^\d+$').hasMatch(part) ||
+          (part.length > 1 && part.startsWith('0')))) {
+    return null;
+  }
+  return normalized;
 }
 
 class _ComparableVersion {
@@ -61,17 +84,47 @@ class _ComparableVersion {
 }
 
 _ComparableVersion _parseComparableVersion(String version) {
-  var normalized = version.trim().replaceFirst(RegExp(r'^v'), '');
-  if (normalized.isEmpty) throw const FormatException('Invalid semantic version');
+  var normalized = version.trim().replaceFirst(
+    RegExp(r'^v', caseSensitive: false),
+    '',
+  );
+  if (normalized.isEmpty) {
+    throw const FormatException('Invalid semantic version');
+  }
 
-  normalized = normalized.split('+').first;
-  final parts = normalized.split('-');
-  final coreText = parts.first;
-  final prereleaseText = parts.length > 1 ? parts.sublist(1).join('-') : '';
-  if (coreText.isEmpty) throw const FormatException('Invalid semantic version');
+  final metadataIndex = normalized.indexOf('+');
+  if (metadataIndex >= 0) {
+    final metadata = normalized.substring(metadataIndex + 1);
+    if (metadata.isEmpty ||
+        metadata.split('.').any((identifier) =>
+            identifier.isEmpty ||
+            !RegExp(r'^[0-9A-Za-z-]+$').hasMatch(identifier))) {
+      throw const FormatException('Invalid semantic version');
+    }
+    normalized = normalized.substring(0, metadataIndex);
+  }
+
+  final prereleaseIndex = normalized.indexOf('-');
+  final String coreText;
+  final String prereleaseText;
+  if (prereleaseIndex >= 0) {
+    coreText = normalized.substring(0, prereleaseIndex);
+    prereleaseText = normalized.substring(prereleaseIndex + 1);
+  } else {
+    coreText = normalized;
+    prereleaseText = '';
+  }
+
+  if (coreText.isEmpty) {
+    throw const FormatException('Invalid semantic version');
+  }
 
   final coreParts = coreText.split('.');
-  if (coreParts.isEmpty || coreParts.any((part) => !RegExp(r'^\d+$').hasMatch(part))) {
+  if (coreParts.isEmpty ||
+      coreParts.any((part) =>
+          part.isEmpty ||
+          !RegExp(r'^\d+$').hasMatch(part) ||
+          (part.length > 1 && part.startsWith('0')))) {
     throw const FormatException('Invalid semantic version');
   }
 
@@ -83,8 +136,14 @@ _ComparableVersion _parseComparableVersion(String version) {
   final prerelease = prereleaseText.isEmpty
       ? <String>[]
       : prereleaseText.split('.');
-  if (prerelease.any((identifier) => identifier.isEmpty)) {
-    throw const FormatException('Invalid semantic version');
+  for (final identifier in prerelease) {
+    if (identifier.isEmpty ||
+        !RegExp(r'^[0-9A-Za-z-]+$').hasMatch(identifier) ||
+        (identifier.length > 1 &&
+            RegExp(r'^\d+$').hasMatch(identifier) &&
+            identifier.startsWith('0'))) {
+      throw const FormatException('Invalid semantic version');
+    }
   }
 
   return _ComparableVersion(core, prerelease);

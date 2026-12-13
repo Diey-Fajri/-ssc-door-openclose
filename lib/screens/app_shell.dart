@@ -123,9 +123,12 @@ class _AppShellState extends State<AppShell> {
     try {
       final update = await fetchAppUpdate();
       if (!mounted || update == null) return;
+      await prefs.setInt(
+        lastCheckKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
       final packageInfo = await PackageInfo.fromPlatform();
       final currentVersion = packageInfo.version.trim();
-      await prefs.setInt(lastCheckKey, now);
       if (!mounted || !hasNewerVersion(currentVersion, update)) return;
       final notifiedVersion = prefs.getString(lastNotifiedKey) ?? '';
       if (notifiedVersion == update.latestVersion &&

@@ -18,6 +18,34 @@ void main() {
     expect(compareSemanticVersions('1.0.0', '1.0.1'), lessThan(0));
   });
 
+  test('supports ordinary versions, build metadata and v prefixes', () {
+    expect(compareSemanticVersions('v1.0.1', '1.0.1'), 0);
+    expect(compareSemanticVersions('1.0.1+2', '1.0.1+1'), 0);
+    expect(compareSemanticVersions('V1.0.1+2', '1.0.1'), 0);
+    expect(parseStableReleaseVersion('v1.0.1+2'), '1.0.1');
+  });
+
+  test('supports different version component counts', () {
+    expect(compareSemanticVersions('1', '1.0.0'), 0);
+    expect(compareSemanticVersions('1.0.1', '1.0'), greaterThan(0));
+    expect(compareSemanticVersions('1.0.0.1', '1.0.0'), greaterThan(0));
+  });
+
+  test('compares prerelease versions according to SemVer rules', () {
+    expect(compareSemanticVersions('1.0.0-alpha', '1.0.0'), lessThan(0));
+    expect(compareSemanticVersions('1.0.0-alpha.1', '1.0.0-alpha'), greaterThan(0));
+    expect(compareSemanticVersions('1.0.0-alpha.beta', '1.0.0-alpha.1'), greaterThan(0));
+    expect(compareSemanticVersions('1.0.0-beta.11', '1.0.0-beta.2'), greaterThan(0));
+    expect(compareSemanticVersions('1.0.0-rc.1+2', '1.0.0-rc.1'), 0);
+  });
+
+  test('rejects invalid core, build metadata and prerelease identifiers', () {
+    expect(() => compareSemanticVersions('01.0.0', '1.0.0'), throwsFormatException);
+    expect(() => compareSemanticVersions('1.0.0+', '1.0.0'), throwsFormatException);
+    expect(() => compareSemanticVersions('1.0.0-alpha..1', '1.0.0'), throwsFormatException);
+    expect(() => compareSemanticVersions('1.0.0-01', '1.0.0'), throwsFormatException);
+  });
+
   test('detects a newer release', () {
     const update = AppUpdateInfo(
       latestVersion: '1.0.1',
