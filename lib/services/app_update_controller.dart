@@ -136,39 +136,14 @@ class AppUpdateController {
       }
 
       try {
-        final directory = await getTemporaryDirectory();
-        final apkPath =
-            '${directory.path}${Platform.pathSeparator}'
-            'ssc_door_openclose_${update.latestVersion}.apk';
-        await Dio().download(update.apkUrl, apkPath);
-        if (!context.mounted) return;
-
-        if (!await validateDownloadedApkFile(apkPath)) {
-          _showMessage(context, 'The downloaded APK is invalid.');
-          return;
-        }
-
-        final result = await OpenFilex.open(
-          apkPath,
-          type: 'application/vnd.android.package-archive',
-        );
-        if (!context.mounted) return;
-        if (result.type != ResultType.done) {
-          _showMessage(
-            context,
-            'Unable to open the Android package installer.',
-          );
-        }
-      } on DioException catch (error) {
+        await downloadAndOpenAndroidApk(update);
+      } on AndroidApkUpdateException catch (error) {
         if (context.mounted) {
-          _showMessage(
-            context,
-            'Unable to download the APK: ${error.message ?? error.type.name}',
-          );
+          _showMessage(context, error.toString());
         }
-      } catch (_) {
+      } catch (error) {
         if (context.mounted) {
-          _showMessage(context, 'Unable to download or open the APK update.');
+          _showMessage(context, 'APK update failed: $error');
         }
       }
       return;

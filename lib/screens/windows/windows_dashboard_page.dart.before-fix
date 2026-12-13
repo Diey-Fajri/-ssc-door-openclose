@@ -1,0 +1,353 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+
+import '../../models/door_model.dart';
+import '../../models/user_profile.dart';
+
+class WindowsDashboardPage extends StatelessWidget {
+  const WindowsDashboardPage({super.key, required this.profile});
+
+  final UserProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('doors').snapshots(),
+      builder: (context, doorSnapshot) {
+        final doors = doorSnapshot.hasData
+            ? doorSnapshot.data!.docs.map(DoorModel.fromSnapshot).toList()
+            : const <DoorModel>[];
+        final total = doors.length;
+        final opened = doors.where((door) => door.active && door.isOpened).length;
+        final closed = doors.where((door) => door.active && !door.isOpened).length;
+        final mall = doors.where((door) => door.active && door.isMall).length;
+        final hyper = doors.where((door) => door.active && door.isHyper).length;
+
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance
+              .collection('door_history')
+              .orderBy('timestamp', descending: true)
+              .limit(6)
+              .snapshots(),
+          builder: (context, historySnapshot) {
+            final history = historySnapshot.hasData
+                ? historySnapshot.data!.docs
+                : const <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(28, 24, 28, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _DashboardHeader(profile: profile),
+                  const SizedBox(height: 22),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final compact = constraints.maxWidth < 920;
+                      final cards = <Widget>[
+                        _SummaryCard(
+                          title: 'Total Doors',
+                          value: '$total',
+                          icon: Icons.door_front_door_rounded,
+                          iconColor: const Color(0xFF2867DC),
+                          iconBackground: const Color(0xFFDDE8FB),
+                        ),
+                        _SummaryCard(
+                          title: 'Closed',
+                          value: '$closed',
+                          icon: Icons.check_circle_rounded,
+                          iconColor: const Color(0xFF31A69A),
+                          iconBackground: const Color(0xFFDFF3EA),
+                          progress: total == 0 ? 0 : closed / total,
+                          progressColor: const Color(0xFFBEE1D3),
+                        ),
+                        _SummaryCard(
+                          title: 'Opened',
+                          value: '$opened',
+                          icon: Icons.door_open_rounded,
+                          iconColor: const Color(0xFFF08A24),
+                          iconBackground: const Color(0xFFFFE3C4),
+                          progress: total == 0 ? 0 : opened / total,
+                          progressColor: const Color(0xFFF5C58D),
+                        ),
+                        _SummaryCard(
+                          title: 'Locations',
+                          value: '2',
+                          icon: Icons.location_city_rounded,
+                          iconColor: const Color(0xFF6D7ED9),
+                          iconBackground: const Color(0xFFE2E5FA),
+                          footer: 'MALL $mall  •  HYPER $hyper',
+                        ),
+                      ];
+                      if (compact) {
+                        return GridView.count(
+                          crossAxisCount: 2,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 1.55,
+                          children: cards,
+                        );
+                      }
+                      return Row(
+                        children: [
+                          for (var i = 0; i < cards.length; i++)
+                            Expanded(
+                              child: Padding(
+                                padding: EdgeInsets.only(right: i == cards.length - 1 ? 0 : 12),
+                                child: cards[i],
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final liveMonitor = _LiveMonitorPreview(doors: doors);
+                      final eventLog = _RecentEventPreview(history: history);
+                      if (constraints.maxWidth < 1050) {
+                        return Column(
+                          children: [liveMonitor, const SizedBox(height: 16), eventLog],
+                        );
+                      }
+                      return SizedBox(
+                        height: 330,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(flex: 3, child: liveMonitor),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 2, child: eventLog),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final quick = const _QuickActions();
+                      final system = _SystemInformation(profile: profile);
+                      if (constraints.maxWidth < 900) {
+                        return Column(
+                          children: [quick, const SizedBox(height: 16), system],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 3, child: quick),
+                          const SizedBox(width: 16),
+                          Expanded(flex: 2, child: system),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _DashboardHeader extends StatelessWidget {
+  const _DashboardHeader({required this.profile});
+  final UserProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: const Color(0xFFDDE8FB),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.bar_chart_rounded, color: Color(0xFF2867DC), size: 28),
+        ),
+        const SizedBox(width: 12),
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Dashboard', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF253149))),
+              Text('Real-time overview of all doors', style: TextStyle(fontSize: 13, color: Color(0xFF75819A))),
+            ],
+          ),
+        ),
+        _StatusPill(label: 'Online', color: const Color(0xFF36A27D), icon: Icons.circle),
+        const SizedBox(width: 16),
+        Container(height: 36, width: 1, color: const Color(0xFFDDE4EF)),
+        const SizedBox(width: 16),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(profile.name.isEmpty ? 'PC Monitor' : profile.name,
+                style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF253149))),
+            const Text('(Read-Only)', style: TextStyle(fontSize: 11, color: Color(0xFF75819A))),
+          ],
+        ),
+        const SizedBox(width: 8),
+        const CircleAvatar(radius: 22, backgroundColor: Color(0xFF26385A), child: Icon(Icons.person, color: Colors.white)),
+      ],
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, required this.color, required this.icon});
+  final String label;
+  final Color color;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [Icon(icon, size: 12, color: color), const SizedBox(width: 6), Text(label, style: TextStyle(fontWeight: FontWeight.w800, color: color))],
+      ),
+    );
+  }
+}
+
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.title, required this.value, required this.icon, required this.iconColor, required this.iconBackground, this.progress, this.progressColor, this.footer});
+
+  final String title;
+  final String value;
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBackground;
+  final double? progress;
+  final Color? progressColor;
+  final String? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 126,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE5EBF4)), boxShadow: const [BoxShadow(color: Color(0x140F2B50), blurRadius: 12, offset: Offset(0, 5))]),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF253149))),
+                const SizedBox(height: 6),
+                Text(value, style: const TextStyle(fontSize: 34, height: 1, fontWeight: FontWeight.w900, color: Color(0xFF253149))),
+                if (footer != null) ...[const SizedBox(height: 8), Text(footer!, style: const TextStyle(fontSize: 11, color: Color(0xFF75819A)))],
+                if (progress != null) ...[const SizedBox(height: 10), ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: progress, minHeight: 7, backgroundColor: const Color(0xFFE9EEF5), color: progressColor))],
+              ],
+            ),
+          ),
+          Container(width: 62, height: 62, decoration: BoxDecoration(color: iconBackground, shape: BoxShape.circle), child: Icon(icon, color: iconColor, size: 32)),
+        ],
+      ),
+    );
+  }
+}
+
+class _LiveMonitorPreview extends StatefulWidget {
+  const _LiveMonitorPreview({required this.doors});
+  final List<DoorModel> doors;
+
+  @override
+  State<_LiveMonitorPreview> createState() => _LiveMonitorPreviewState();
+}
+
+class _LiveMonitorPreviewState extends State<_LiveMonitorPreview> {
+  String _filter = 'MALL';
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = widget.doors.where((door) => door.active && (_filter == 'MALL' ? door.isMall : door.isHyper)).take(10).toList();
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE5EBF4))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [const Expanded(child: Text('Live Door Status', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900))), for (final label in ['MALL', 'HYPER']) Padding(padding: const EdgeInsets.only(left: 6), child: ChoiceChip(label: Text(label), selected: _filter == label, onSelected: (_) => setState(() => _filter = label), selectedColor: const Color(0xFF2867DC), labelStyle: TextStyle(color: _filter == label ? Colors.white : const Color(0xFF253149), fontWeight: FontWeight.w800)))]),
+          const SizedBox(height: 12),
+          Expanded(child: shown.isEmpty ? const Center(child: Text('No doors available')) : GridView.builder(gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 150, mainAxisExtent: 82, crossAxisSpacing: 8, mainAxisSpacing: 8), itemCount: shown.length, itemBuilder: (context, index) { final door = shown[index]; final opened = door.isOpened; return Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: opened ? const Color(0xFFF0A44A) : const Color(0xFFDDE5EF))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Text(door.doorId.isEmpty ? door.qrId : door.doorId, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)), const SizedBox(height: 5), Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4), decoration: BoxDecoration(color: opened ? const Color(0xFFF39A2D) : const Color(0xFF31A69A), borderRadius: BorderRadius.circular(8)), child: Text(opened ? 'OPENED' : 'CLOSED', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)))])); })),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentEventPreview extends StatelessWidget {
+  const _RecentEventPreview({required this.history});
+  final List<QueryDocumentSnapshot<Map<String, dynamic>>> history;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE5EBF4))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Recent Event Log', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 12),
+          Expanded(child: history.isEmpty ? const Center(child: Text('No recent events')) : ListView.separated(itemCount: history.length, separatorBuilder: (_, __) => const Divider(height: 12), itemBuilder: (context, index) { final data = history[index].data(); final status = (data['new_status'] as String? ?? '').toLowerCase(); final door = data['door_id'] as String? ?? data['qr_id'] as String? ?? '-'; final name = data['user_name'] as String? ?? ''; final timestamp = data['timestamp']; return Row(children: [Container(width: 9, height: 9, decoration: BoxDecoration(color: status == 'opened' ? const Color(0xFFF09A39) : const Color(0xFF34A77F), shape: BoxShape.circle)), const SizedBox(width: 8), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(status == 'opened' ? 'Opened' : 'Closed', style: TextStyle(fontWeight: FontWeight.w900, color: status == 'opened' ? const Color(0xFFC97318) : const Color(0xFF258865))), Text('$door • $name', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Color(0xFF75819A)))])); ]); })),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickActions extends StatelessWidget {
+  const _QuickActions();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE5EBF4))), child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Quick Actions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)), SizedBox(height: 12), Row(children: [Expanded(child: _QuickAction(icon: Icons.add_circle_outline, label: 'Add Door')), SizedBox(width: 8), Expanded(child: _QuickAction(icon: Icons.qr_code_2, label: 'QR Generator')), SizedBox(width: 8), Expanded(child: _QuickAction(icon: Icons.person_add_alt_1, label: 'Add Account')), SizedBox(width: 8), Expanded(child: _QuickAction(icon: Icons.download_rounded, label: 'Export Excel'))])]));
+  }
+}
+
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(height: 72, decoration: BoxDecoration(color: const Color(0xFFF7F9FC), borderRadius: BorderRadius.circular(14)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(icon, color: const Color(0xFF2867DC)), const SizedBox(height: 6), Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800))]));
+  }
+}
+
+class _SystemInformation extends StatelessWidget {
+  const _SystemInformation({required this.profile});
+  final UserProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE5EBF4))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Row(children: [Icon(Icons.info_outline, color: Color(0xFF2867DC)), SizedBox(width: 8), Text('System Information', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900))]), const SizedBox(height: 12), _InfoRow(label: 'App Platform', value: 'Windows'), _InfoRow(label: 'Account Role', value: profile.role.isEmpty ? 'pc_admin' : profile.role), _InfoRow(label: 'Firebase Project', value: 'ssc-door-openclose')]));
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [SizedBox(width: 110, child: Text(label, style: const TextStyle(color: Color(0xFF75819A))),), Expanded(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)))]));
+  }
+}

@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:dio/dio.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
 
 const githubOwner = 'Diey-Fajri';
 const githubRepository = '-ssc-door-openclose';
@@ -56,9 +59,13 @@ String? parseStableReleaseVersion(String tagName) {
   if (metadataIndex >= 0) {
     final metadata = normalized.substring(metadataIndex + 1);
     if (metadata.isEmpty ||
-        metadata.split('.').any((identifier) =>
-            identifier.isEmpty ||
-            !RegExp(r'^[0-9A-Za-z-]+$').hasMatch(identifier))) {
+        metadata
+            .split('.')
+            .any(
+              (identifier) =>
+                  identifier.isEmpty ||
+                  !RegExp(r'^[0-9A-Za-z-]+$').hasMatch(identifier),
+            )) {
       return null;
     }
     normalized = normalized.substring(0, metadataIndex);
@@ -67,10 +74,12 @@ String? parseStableReleaseVersion(String tagName) {
   if (normalized.contains('-')) return null;
   final coreParts = normalized.split('.');
   if (coreParts.isEmpty ||
-      coreParts.any((part) =>
-          part.isEmpty ||
-          !RegExp(r'^\d+$').hasMatch(part) ||
-          (part.length > 1 && part.startsWith('0')))) {
+      coreParts.any(
+        (part) =>
+            part.isEmpty ||
+            !RegExp(r'^\d+$').hasMatch(part) ||
+            (part.length > 1 && part.startsWith('0')),
+      )) {
     return null;
   }
   return normalized;
@@ -96,9 +105,13 @@ _ComparableVersion _parseComparableVersion(String version) {
   if (metadataIndex >= 0) {
     final metadata = normalized.substring(metadataIndex + 1);
     if (metadata.isEmpty ||
-        metadata.split('.').any((identifier) =>
-            identifier.isEmpty ||
-            !RegExp(r'^[0-9A-Za-z-]+$').hasMatch(identifier))) {
+        metadata
+            .split('.')
+            .any(
+              (identifier) =>
+                  identifier.isEmpty ||
+                  !RegExp(r'^[0-9A-Za-z-]+$').hasMatch(identifier),
+            )) {
       throw const FormatException('Invalid semantic version');
     }
     normalized = normalized.substring(0, metadataIndex);
@@ -121,10 +134,12 @@ _ComparableVersion _parseComparableVersion(String version) {
 
   final coreParts = coreText.split('.');
   if (coreParts.isEmpty ||
-      coreParts.any((part) =>
-          part.isEmpty ||
-          !RegExp(r'^\d+$').hasMatch(part) ||
-          (part.length > 1 && part.startsWith('0')))) {
+      coreParts.any(
+        (part) =>
+            part.isEmpty ||
+            !RegExp(r'^\d+$').hasMatch(part) ||
+            (part.length > 1 && part.startsWith('0')),
+      )) {
     throw const FormatException('Invalid semantic version');
   }
 
@@ -163,11 +178,13 @@ int compareSemanticVersions(String left, String right) {
     if (difference != 0) return difference;
   }
 
-  if (leftVersion.prerelease.isEmpty && rightVersion.prerelease.isEmpty) return 0;
+  if (leftVersion.prerelease.isEmpty && rightVersion.prerelease.isEmpty)
+    return 0;
   if (leftVersion.prerelease.isEmpty) return 1;
   if (rightVersion.prerelease.isEmpty) return -1;
 
-  final prereleaseLength = leftVersion.prerelease.length > rightVersion.prerelease.length
+  final prereleaseLength =
+      leftVersion.prerelease.length > rightVersion.prerelease.length
       ? leftVersion.prerelease.length
       : rightVersion.prerelease.length;
   for (var i = 0; i < prereleaseLength; i++) {
@@ -317,10 +334,7 @@ bool hasNewerVersion(String currentVersion, AppUpdateInfo update) {
   }
 }
 
-bool requiresMinimumVersionUpdate(
-  String currentVersion,
-  AppUpdateInfo update,
-) {
+bool requiresMinimumVersionUpdate(String currentVersion, AppUpdateInfo update) {
   if (update.minimumVersion.isEmpty) return false;
   try {
     return compareSemanticVersions(update.minimumVersion, currentVersion) > 0;
@@ -329,10 +343,7 @@ bool requiresMinimumVersionUpdate(
   }
 }
 
-bool requiresForcedVersionUpdate(
-  String currentVersion,
-  AppUpdateInfo update,
-) {
+bool requiresForcedVersionUpdate(String currentVersion, AppUpdateInfo update) {
   return update.forceUpdate ||
       requiresMinimumVersionUpdate(currentVersion, update);
 }
@@ -354,5 +365,108 @@ Future<bool> validateDownloadedApkFile(String path) async {
         signature[1] == 0x4b;
   } catch (_) {
     return false;
+  }
+}
+
+class AndroidApkUpdateException implements Exception {
+  const AndroidApkUpdateException(this.stage, this.message, {this.statusCode});
+
+  final String stage;
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() {
+    final status = statusCode == null ? '' : ' (HTTP $statusCode)';
+    return '$stage failed$status: $message';
+  }
+}
+
+Future<void> downloadAndOpenAndroidApk(AppUpdateInfo update) async {
+  if (!isValidUpdateDownloadUrl(update.apkUrl)) {
+    throw const AndroidApkUpdateException(
+      'Download',
+      'The APK download URL in app_updates/current is invalid.',
+    );
+  }
+
+  final directory = await getTemporaryDirectory();
+  final apkPath =
+      '${directory.path}${Platform.pathSeparator}'
+      'ssc_door_openclose_${update.latestVersion}.apk';
+
+  final dio = Dio(
+    BaseOptions(
+      followRedirects: true,
+      maxRedirects: 5,
+      receiveTimeout: const Duration(minutes: 2),
+      headers: const {
+        'Accept':
+            'application/vnd.android.package-archive,application/octet-stream,*/*',
+        'User-Agent': 'SSC-DoorGuard-Android-Updater/1.0',
+      },
+      validateStatus: (status) =>
+          status != null && status >= 200 && status < 300,
+    ),
+  );
+
+  try {
+    final response = await dio.download(update.apkUrl, apkPath);
+    final statusCode = response.statusCode ?? 0;
+    if (statusCode < 200 || statusCode >= 300) {
+      throw AndroidApkUpdateException(
+        'Download',
+        'GitHub did not return an APK.',
+        statusCode: statusCode,
+      );
+    }
+  } on DioException catch (error) {
+    final statusCode = error.response?.statusCode;
+    throw AndroidApkUpdateException(
+      'Download',
+      error.message?.isNotEmpty == true
+          ? error.message!
+          : 'Unable to download the configured APK URL.',
+      statusCode: statusCode,
+    );
+  } catch (error) {
+    if (error is AndroidApkUpdateException) rethrow;
+    throw AndroidApkUpdateException('Download', error.toString());
+  }
+
+  final file = File(apkPath);
+  if (!await file.exists()) {
+    throw const AndroidApkUpdateException(
+      'Download verification',
+      'The APK file was not saved.',
+    );
+  }
+
+  final fileLength = await file.length();
+  if (fileLength < 128) {
+    throw AndroidApkUpdateException(
+      'Download verification',
+      'Downloaded file is too small ($fileLength bytes).',
+    );
+  }
+
+  if (!await validateDownloadedApkFile(apkPath)) {
+    throw const AndroidApkUpdateException(
+      'Download verification',
+      'Downloaded file is not a valid APK ZIP package.',
+    );
+  }
+
+  final result = await OpenFilex.open(
+    apkPath,
+    type: 'application/vnd.android.package-archive',
+  );
+  if (result.type != ResultType.done) {
+    throw AndroidApkUpdateException(
+      'Installation',
+      result.message.isNotEmpty
+          ? result.message
+          : 'Android could not open the package installer.',
+    );
   }
 }

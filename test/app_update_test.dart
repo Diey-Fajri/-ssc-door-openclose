@@ -33,17 +33,38 @@ void main() {
 
   test('compares prerelease versions according to SemVer rules', () {
     expect(compareSemanticVersions('1.0.0-alpha', '1.0.0'), lessThan(0));
-    expect(compareSemanticVersions('1.0.0-alpha.1', '1.0.0-alpha'), greaterThan(0));
-    expect(compareSemanticVersions('1.0.0-alpha.beta', '1.0.0-alpha.1'), greaterThan(0));
-    expect(compareSemanticVersions('1.0.0-beta.11', '1.0.0-beta.2'), greaterThan(0));
+    expect(
+      compareSemanticVersions('1.0.0-alpha.1', '1.0.0-alpha'),
+      greaterThan(0),
+    );
+    expect(
+      compareSemanticVersions('1.0.0-alpha.beta', '1.0.0-alpha.1'),
+      greaterThan(0),
+    );
+    expect(
+      compareSemanticVersions('1.0.0-beta.11', '1.0.0-beta.2'),
+      greaterThan(0),
+    );
     expect(compareSemanticVersions('1.0.0-rc.1+2', '1.0.0-rc.1'), 0);
   });
 
   test('rejects invalid core, build metadata and prerelease identifiers', () {
-    expect(() => compareSemanticVersions('01.0.0', '1.0.0'), throwsFormatException);
-    expect(() => compareSemanticVersions('1.0.0+', '1.0.0'), throwsFormatException);
-    expect(() => compareSemanticVersions('1.0.0-alpha..1', '1.0.0'), throwsFormatException);
-    expect(() => compareSemanticVersions('1.0.0-01', '1.0.0'), throwsFormatException);
+    expect(
+      () => compareSemanticVersions('01.0.0', '1.0.0'),
+      throwsFormatException,
+    );
+    expect(
+      () => compareSemanticVersions('1.0.0+', '1.0.0'),
+      throwsFormatException,
+    );
+    expect(
+      () => compareSemanticVersions('1.0.0-alpha..1', '1.0.0'),
+      throwsFormatException,
+    );
+    expect(
+      () => compareSemanticVersions('1.0.0-01', '1.0.0'),
+      throwsFormatException,
+    );
   });
 
   test('detects a newer release', () {
@@ -111,8 +132,10 @@ void main() {
     final update = mapAppUpdateDocument(<String, dynamic>{
       'latestVersion': '1.0.1',
       'releaseNotes': 'SSC DoorGuard v1.0.1',
-      'apkUrl': 'https://github.com/Diey-Fajri/-ssc-door-openclose/releases/download/v1.0.1/app-release.apk',
-      'windowsUrl': 'https://github.com/Diey-Fajri/-ssc-door-openclose/releases/download/v1.0.1/app-release.exe',
+      'apkUrl':
+          'https://github.com/Diey-Fajri/-ssc-door-openclose/releases/download/v1.0.1/app-release.apk',
+      'windowsUrl':
+          'https://github.com/Diey-Fajri/-ssc-door-openclose/releases/download/v1.0.1/app-release.exe',
       'forceUpdate': false,
       'minimumVersion': '1.0.0',
       'updatedAt': timestamp,
@@ -182,5 +205,18 @@ void main() {
     );
     expect(requiresMinimumVersionUpdate('1.0.4', minimum), isTrue);
     expect(requiresMinimumVersionUpdate('1.0.5', minimum), isFalse);
+  });
+
+  test('Android APK update errors identify stage and HTTP status', () {
+    const error = AndroidApkUpdateException(
+      'Download',
+      'GitHub did not return an APK.',
+      statusCode: 404,
+    );
+
+    expect(
+      error.toString(),
+      'Download failed (HTTP 404): GitHub did not return an APK.',
+    );
   });
 }

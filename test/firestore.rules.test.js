@@ -52,6 +52,9 @@ beforeEach(async function () {
     await setDoc(doc(db, 'users/1g9B2LlXKuWwrvQggXg8IBW6qCD3'), {
       name: 'Administrator', badge: 'ADMIN', role: 'admin', active: true,
     });
+    await setDoc(doc(db, 'users/pcadmin1'), {
+      name: 'PC Administrator', badge: 'PC001', role: 'pc_admin', active: true,
+    });
   });
 });
 
@@ -403,5 +406,287 @@ describe('App update metadata', function () {
       minimumVersion: '1.0.1', updatedAt: serverTimestamp(),
     }));
     await assertFails(deleteDoc(doc(db, 'app_updates/current')));
+  });
+});
+
+describe('PC Admin functions', function () {
+  it('PC admin can create a door with matching audit and index records', async function () {
+    const db = testEnv.authenticatedContext('pcadmin1').firestore();
+
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+      const indexRef = doc(db, 'door_qr_index/SSC-PC-001');
+      const doorRef = doc(db, 'doors/PC-DOC-001');
+      const auditRef = doc(db, 'door_admin_audit/pc-create-1');
+
+      transaction.set(indexRef, {
+        door_id: doorRef.id,
+        qr_id: 'SSC-PC-001',
+        active: true,
+      });
+      transaction.set(doorRef, {
+        qr_id: 'SSC-PC-001',
+        door_id: 'D-PC-001',
+        location: 'PC Room',
+        zone: 'PC',
+        location_type: 'mall',
+        level: 'GROUND',
+        door_group: 'PC GROUP',
+        status: 'closed',
+        active: true,
+        imported_at: serverTimestamp(),
+        last_admin_audit_id: auditRef.id,
+      });
+      transaction.set(auditRef, {
+        admin_uid: 'pcadmin1',
+        timestamp: serverTimestamp(),
+        action: 'create_door',
+        door_id: doorRef.id,
+        qr_id: 'SSC-PC-001',
+        changed_fields: {
+          door_id: 'D-PC-001',
+          location: 'PC Room',
+          zone: 'PC',
+          location_type: 'mall',
+          level: 'GROUND',
+          door_group: 'PC GROUP',
+          active: true,
+        },
+      });
+    }));
+  });
+
+  it('PC admin can edit metadata without changing QR ID', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'doors/PC-DOC-001'), {
+        qr_id: 'SSC-PC-001', door_id: 'D-PC-001', location: 'PC Room',
+        zone: 'PC', location_type: 'mall', level: 'GROUND', door_group: 'PC GROUP',
+        status: 'closed', active: true, imported_at: new Date(),
+        last_admin_audit_id: 'pc-create-1',
+      });
+      await setDoc(doc(context.firestore(), 'door_qr_index/SSC-PC-001'), {
+        door_id: 'PC-DOC-001', qr_id: 'SSC-PC-001', active: true,
+      });
+      await setDoc(doc(context.firestore(), 'door_admin_audit/pc-create-1'), {
+        admin_uid: 'pcadmin1', timestamp: new Date(), action: 'create_door',
+        door_id: 'PC-DOC-001', qr_id: 'SSC-PC-001', changed_fields: {},
+      });
+    });
+
+    const db = testEnv.authenticatedContext('pcadmin1').firestore();
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+      const doorRef = doc(db, 'doors/PC-DOC-001');
+      const indexRef = doc(db, 'door_qr_index/SSC-PC-001');
+      const auditRef = doc(db, 'door_admin_audit/pc-update-1');
+
+      transaction.update(doorRef, {
+        location: 'PC Room Updated',
+        last_admin_audit_id: auditRef.id,
+      });
+      transaction.set(indexRef, {
+        door_id: doorRef.id,
+        qr_id: 'SSC-PC-001',
+        active: true,
+      });
+      transaction.set(auditRef, {
+        admin_uid: 'pcadmin1',
+        timestamp: serverTimestamp(),
+        action: 'update_door',
+        door_id: doorRef.id,
+        qr_id: 'SSC-PC-001',
+        changed_fields: {
+          location: {before: 'PC Room', after: 'PC Room Updated'},
+        },
+      });
+    }));
+  });
+
+  it('PC admin can change QR ID and delete/create matching indexes', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'doors/PC-DOC-001'), {
+        qr_id: 'SSC-PC-001', door_id: 'D-PC-001', location: 'PC Room',
+        zone: 'PC', location_type: 'mall', level: 'GROUND', door_group: 'PC GROUP',
+        status: 'closed', active: true, imported_at: new Date(),
+        last_admin_audit_id: 'pc-create-1',
+      });
+      await setDoc(doc(context.firestore(), 'door_qr_index/SSC-PC-001'), {
+        door_id: 'PC-DOC-001', qr_id: 'SSC-PC-001', active: true,
+      });
+      await setDoc(doc(context.firestore(), 'door_admin_audit/pc-create-1'), {
+        admin_uid: 'pcadmin1', timestamp: new Date(), action: 'create_door',
+        door_id: 'PC-DOC-001', qr_id: 'SSC-PC-001', changed_fields: {},
+      });
+    });
+
+    const db = testEnv.authenticatedContext('pcadmin1').firestore();
+
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+      const oldIndexRef = doc(db, 'door_qr_index/SSC-PC-001');
+      const newIndexRef = doc(db, 'door_qr_index/SSC-PC-002');
+      const doorRef = doc(db, 'doors/PC-DOC-001');
+      const auditRef = doc(db, 'door_admin_audit/pc-update-qr-1');
+
+      transaction.delete(oldIndexRef);
+      transaction.set(newIndexRef, {
+        door_id: doorRef.id,
+        qr_id: 'SSC-PC-002',
+        active: true,
+      });
+      transaction.update(doorRef, {
+        qr_id: 'SSC-PC-002',
+        last_admin_audit_id: auditRef.id,
+      });
+      transaction.set(auditRef, {
+        admin_uid: 'pcadmin1',
+        timestamp: serverTimestamp(),
+        action: 'update_door',
+        door_id: doorRef.id,
+        qr_id: 'SSC-PC-002',
+        changed_fields: {
+          qr_id: {before: 'SSC-PC-001', after: 'SSC-PC-002'},
+        },
+      });
+    }));
+
+    const oldIndex = await getDoc(doc(db, 'door_qr_index/SSC-PC-001'));
+    if (oldIndex.exists()) {
+      throw new Error('Old QR index should be deleted');
+    }
+    await assertSucceeds(getDoc(doc(db, 'door_qr_index/SSC-PC-002')));
+  });
+
+  it('PC admin cannot change door status or create door history', async function () {
+    const db = testEnv.authenticatedContext('pcadmin1').firestore();
+
+    await assertFails(updateDoc(doc(db, 'doors/SSC-D0001'), {
+      status: 'opened',
+      last_history_id: 'pc-history',
+    }));
+
+    await assertFails(setDoc(doc(db, 'door_history/pc-history'), {
+      door_id: 'D0001',
+      qr_id: 'SSC-D0001',
+      user_uid: 'pcadmin1',
+      user_name: 'PC Administrator',
+      user_badge: 'PC001',
+      previous_status: 'closed',
+      new_status: 'opened',
+      timestamp: serverTimestamp(),
+    }));
+  });
+
+  it('PC admin cannot independently delete an index or modify roles/app updates', async function () {
+    const db = testEnv.authenticatedContext('pcadmin1').firestore();
+
+    await assertFails(deleteDoc(doc(db, 'door_qr_index/SSC-D0001')));
+    await assertFails(updateDoc(doc(db, 'users/staff1'), {role: 'admin'}));
+    await assertFails(setDoc(doc(db, 'app_updates/current'), {
+      latestVersion: '9.9.9',
+      releaseNotes: 'PC',
+      apkUrl: 'https://example.com/app.apk',
+      forceUpdate: false,
+      minimumVersion: '',
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('Normal staff can still open and close doors', async function () {
+    const db = testEnv.authenticatedContext('staff1').firestore();
+
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+      const doorRef = doc(db, 'doors/SSC-D0001');
+      const historyRef = doc(db, 'door_history/staff-open-1');
+
+      transaction.update(doorRef, {
+        status: 'opened',
+        last_history_id: historyRef.id,
+      });
+      transaction.set(historyRef, {
+        door_id: 'D0001',
+        qr_id: 'SSC-D0001',
+        user_uid: 'staff1',
+        user_name: 'Staff One',
+        user_badge: 'S001',
+        previous_status: 'closed',
+        new_status: 'opened',
+        timestamp: serverTimestamp(),
+      });
+    }));
+
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+      const doorRef = doc(db, 'doors/SSC-D0001');
+      const historyRef = doc(db, 'door_history/staff-close-1');
+
+      transaction.update(doorRef, {
+        status: 'closed',
+        last_history_id: historyRef.id,
+      });
+      transaction.set(historyRef, {
+        door_id: 'D0001',
+        qr_id: 'SSC-D0001',
+        user_uid: 'staff1',
+        user_name: 'Staff One',
+        user_badge: 'S001',
+        previous_status: 'opened',
+        new_status: 'closed',
+        timestamp: serverTimestamp(),
+      });
+    }));
+  });
+
+  it('PC admin cannot complete mismatched audit or index QR operations', async function () {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'doors/SSC-PC-MISMATCH'), {
+        qr_id: 'SSC-PC-MISMATCH', door_id: 'D-PC-MISMATCH', location: 'Mismatch',
+        zone: 'PC', location_type: 'mall', level: 'GROUND', door_group: 'PC GROUP',
+        status: 'closed', active: true, imported_at: new Date(),
+        last_admin_audit_id: 'pc-mismatch-create',
+      });
+      await setDoc(doc(context.firestore(), 'door_qr_index/SSC-PC-MISMATCH'), {
+        door_id: 'SSC-PC-MISMATCH', qr_id: 'SSC-PC-MISMATCH', active: true,
+      });
+      await setDoc(doc(context.firestore(), 'door_admin_audit/pc-mismatch-create'), {
+        admin_uid: 'pcadmin1', timestamp: new Date(), action: 'create_door',
+        door_id: 'SSC-PC-MISMATCH', qr_id: 'SSC-PC-MISMATCH', changed_fields: {},
+      });
+    });
+
+    const db = testEnv.authenticatedContext('pcadmin1').firestore();
+
+    await assertFails(runTransaction(db, async (transaction) => {
+      const oldIndexRef = doc(db, 'door_qr_index/SSC-PC-MISMATCH');
+      const newIndexRef = doc(db, 'door_qr_index/SSC-PC-MISMATCH-NEW');
+      const doorRef = doc(db, 'doors/SSC-PC-MISMATCH');
+      const auditRef = doc(db, 'door_admin_audit/pc-mismatch-update');
+
+      transaction.delete(oldIndexRef);
+      transaction.set(newIndexRef, {
+        door_id: 'WRONG-DOCUMENT-ID',
+        qr_id: 'SSC-PC-MISMATCH-NEW',
+        active: true,
+      });
+      transaction.update(doorRef, {
+        qr_id: 'SSC-PC-MISMATCH-NEW',
+        last_admin_audit_id: auditRef.id,
+      });
+      transaction.set(auditRef, {
+        admin_uid: 'pcadmin1',
+        timestamp: serverTimestamp(),
+        action: 'update_door',
+        door_id: doorRef.id,
+        qr_id: 'SSC-PC-MISMATCH-NEW',
+        changed_fields: {
+          qr_id: {before: 'SSC-PC-MISMATCH', after: 'SSC-PC-MISMATCH-NEW'},
+        },
+      });
+    }));
+
+    await assertFails(setDoc(doc(db, 'door_admin_audit/pc-wrong-admin'), {
+      admin_uid: 'staff1',
+      timestamp: serverTimestamp(),
+      action: 'update_door',
+      door_id: 'SSC-PC-MISMATCH',
+      qr_id: 'SSC-PC-MISMATCH-NEW',
+      changed_fields: {},
+    }));
   });
 });

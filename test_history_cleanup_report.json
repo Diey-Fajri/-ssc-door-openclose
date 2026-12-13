@@ -1,0 +1,186 @@
+{
+  "generatedAt": "2026-12-13T08:06:39.534Z",
+  "projectId": "ssc-door-openclose",
+  "emulator": false,
+  "mode": "production-confirmed-cleanup-complete",
+  "confirmationText": "RESET_SSCD0127_AND_CLEAR_TEST_HISTORY",
+  "affected": {
+    "doorCollection": "doors",
+    "doorDocumentId": "SSC-D0127",
+    "qrId": "SSC-D0127",
+    "doorId": "GLASSDOOR",
+    "location": "L7 SLIDING DOOR ENTRANCE MALL HOTEL ATRIUM TO PRIVATE LANDSCAPE OFFICE TOWER AREA",
+    "locationType": null,
+    "statusBefore": "closed",
+    "statusAfter": "closed",
+    "historyCollection": "door_history",
+    "historyDocumentCount": 27,
+    "historyDocumentCountAfter": 0
+  },
+  "references": [
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0001",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "ZfKeCXnsnXpddMUcS2ij"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0005",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "REB5ZaufGa3JhsGq8sNG"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0006",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "4UpOqWGdNorzAAYHenoM"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0008",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "ZPLTpP8hhI3pMARLNFvn"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0038",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "V2aDDQahHIbTJxOLZI1m"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0071",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "xYbaxTnhoDTl8WzuUllu"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0075",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "CRKowh8oFVFPRYZSiLqV"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0085",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "8jntEKZHOjGjdfIMbQV3"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0127",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "sxPsi0jZSUL3BBvgOlnV"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0128",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "CRi4s6zaNHbFwQCsybus"
+        }
+      ]
+    },
+    {
+      "collection": "doors",
+      "documentId": "SSC-D0131",
+      "fields": [
+        {
+          "path": "last_history_id",
+          "value": "MhrjS8Ndz72zFZpuNb4o"
+        }
+      ]
+    }
+  ],
+  "noOtherCollectionsDeleted": true,
+  "verification": {
+    "qr_id": {
+      "before": "SSC-D0127",
+      "after": "SSC-D0127",
+      "unchanged": true
+    },
+    "door_id": {
+      "before": "GLASSDOOR",
+      "after": "GLASSDOOR",
+      "unchanged": true
+    },
+    "location": {
+      "before": "L7 SLIDING DOOR ENTRANCE MALL HOTEL ATRIUM TO PRIVATE LANDSCAPE OFFICE TOWER AREA",
+      "after": "L7 SLIDING DOOR ENTRANCE MALL HOTEL ATRIUM TO PRIVATE LANDSCAPE OFFICE TOWER AREA",
+      "unchanged": true
+    },
+    "location_type": {
+      "before": null,
+      "after": null,
+      "unchanged": true
+    },
+    "active": {
+      "before": true,
+      "after": true,
+      "unchanged": true
+    },
+    "zone": {
+      "before": "ZONE A",
+      "after": "ZONE A",
+      "unchanged": true
+    },
+    "door_group": {
+      "before": null,
+      "after": null,
+      "unchanged": true
+    },
+    "last_history_id": {
+      "before": "sxPsi0jZSUL3BBvgOlnV",
+      "after": "sxPsi0jZSUL3BBvgOlnV",
+      "unchanged": true
+    },
+    "imported_at": {
+      "before": {
+        "_seconds": 1796138378,
+        "_nanoseconds": 765000000
+      },
+      "after": {
+        "_seconds": 1796138378,
+        "_nanoseconds": 765000000
+      },
+      "unchanged": true
+    }
+  }
+}

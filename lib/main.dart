@@ -2,11 +2,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 import 'app_theme.dart';
 import 'firebase_options.dart';
 import 'user_profile.dart';
 import 'screens/app_shell.dart';
+import 'screens/windows/windows_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -69,6 +71,7 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _usernameController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
   bool _obscurePassword = true;
@@ -78,6 +81,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void dispose() {
     _emailController.dispose();
+    _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -106,26 +110,53 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
+    final isWindows =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
+      if (isWindows) {
+        final email = mapWindowsLoginUsername(_usernameController.text);
+        if (email == null) {
+          if (mounted) {
+            setState(() {
+              _errorMessage = 'Invalid Windows username.';
+              _isLoading = false;
+            });
+          }
+          return;
+        }
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: _passwordController.text,
+        );
+      } else {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
+      }
     } on FirebaseAuthException catch (error) {
       if (mounted) {
         setState(() {
-          _errorMessage = _authErrorMessage(error);
+          final isWindows =
+              !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+          _errorMessage = isWindows
+              ? windowsLoginAuthErrorMessage(error)
+              : _authErrorMessage(error);
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Login gagal kerana ralat yang tidak dijangka.';
+          _errorMessage =
+              (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
+              ? 'Windows login failed due to an unexpected error.'
+              : 'Login gagal kerana ralat yang tidak dijangka.';
         });
       }
     } finally {
@@ -139,6 +170,10 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+      return _buildWindowsLogin(context);
+    }
+
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -233,7 +268,7 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           const SizedBox(height: 10),
                           const Text(
-                            'Monitor   •   Scan   •   Track',
+                            'Monitor   Ã¢â‚¬Â¢   Scan   Ã¢â‚¬Â¢   Track',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Color(0xFFBCC7DB),
@@ -364,29 +399,174 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 38),
-                          const Icon(
-                            Icons.lock_rounded,
-                            color: Color(0xFF8A6CF4),
-                            size: 32,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWindowsLogin(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF07162E), Color(0xFF10264D), Color(0xFF17113D)],
+          ),
+        ),
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(32),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            width: 112,
+                            height: 112,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF394D80), Color(0xFF172A57)],
+                              ),
+                              border: Border.all(
+                                color: const Color(0xFF7878F4),
+                                width: 2,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.shield_rounded,
+                              color: Colors.white,
+                              size: 54,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'SSC DoorGuard',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'SSC Security Control',
+                            'Windows PC Administrator',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: Color(0xFF7F8FB1),
+                              color: Color(0xFFBCC7DB),
                               fontSize: 16,
-                              letterSpacing: 3,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'v1.0.0',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Color(0xFF64749A),
-                              fontWeight: FontWeight.w700,
+                          const SizedBox(height: 34),
+                          TextFormField(
+                            controller: _usernameController,
+                            enabled: !_isLoading,
+                            keyboardType: TextInputType.text,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.username],
+                            style: const TextStyle(color: Colors.white),
+                            decoration: _loginFieldDecoration(
+                              'Username',
+                              Icons.person_rounded,
+                            ),
+                            validator: (value) {
+                              if (value == null || value.trim().isEmpty) {
+                                return 'Enter the Windows username.';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _passwordController,
+                            enabled: !_isLoading,
+                            obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) {
+                              if (!_isLoading) _login();
+                            },
+                            autofillHints: const [AutofillHints.password],
+                            style: const TextStyle(color: Colors.white),
+                            decoration: _loginFieldDecoration(
+                              'Password',
+                              Icons.lock_rounded,
+                              suffixIcon: IconButton(
+                                onPressed: () => setState(() {
+                                  _obscurePassword = !_obscurePassword;
+                                }),
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_off_rounded
+                                      : Icons.visibility_rounded,
+                                  color: const Color(0xFFBCC7DB),
+                                ),
+                              ),
+                            ),
+                            validator: (value) {
+                              if (value == null || value.isEmpty) {
+                                return 'Enter the Windows password.';
+                              }
+                              return null;
+                            },
+                          ),
+                          if (_errorMessage != null) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              _errorMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xFFFF9DAA),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          SizedBox(
+                            height: 58,
+                            child: FilledButton.icon(
+                              onPressed: _isLoading ? null : _login,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFF2867DC),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                              ),
+                              icon: _isLoading
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(Icons.login_rounded, size: 26),
+                              label: Text(
+                                _isLoading ? 'Signing in...' : 'Login',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -731,14 +911,25 @@ class ProfileGate extends StatelessWidget {
           );
         }
 
+        final isWindows =
+            !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+        final isAndroid =
+            !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
         if (snapshot.hasError) {
-          return ProfileErrorPage(error: snapshot.error!);
+          return ProfileErrorPage(
+            error: snapshot.error!,
+            windowsMode: isWindows,
+          );
         }
 
         if (!snapshot.hasData || !snapshot.data!.exists) {
-          return const ProfileErrorPage(
+          return ProfileErrorPage(
+            windowsMode: isWindows,
             error: UserProfileException(
-              'Profil pengguna belum didaftarkan. Sila hubungi administrator.',
+              isWindows
+                  ? 'This Windows account has no registered user profile. Please contact the administrator.'
+                  : 'Profil pengguna belum didaftarkan. Sila hubungi administrator.',
             ),
           );
         }
@@ -749,11 +940,45 @@ class ProfileGate extends StatelessWidget {
         );
 
         if (!profile.active) {
-          return const ProfileErrorPage(
+          return ProfileErrorPage(
+            windowsMode: isWindows,
             error: UserProfileException(
-              'Akaun pengguna tidak aktif. Akses disekat.',
+              isWindows
+                  ? 'This Windows account is inactive. Access has been denied.'
+                  : isAndroid
+                  ? 'This account is inactive. Access has been denied.'
+                  : 'Akaun pengguna tidak aktif. Akses disekat.',
             ),
           );
+        }
+
+        if (isAndroid && isPcAdminProfile(profile)) {
+          return const ProfileErrorPage(
+            windowsMode: false,
+            error: UserProfileException(
+              'PC administrator accounts are not allowed to access SSC DoorGuard on Android. Access has been denied.',
+            ),
+          );
+        }
+
+        if (isWindows) {
+          if (profile.name.trim().isEmpty || profile.badge.trim().isEmpty) {
+            return const ProfileErrorPage(
+              windowsMode: true,
+              error: UserProfileException(
+                'The Windows PC administrator profile is incomplete. Please contact the administrator.'
+              ),
+            );
+          }
+          if (!isWindowsPcAdminProfile(profile)) {
+            return const ProfileErrorPage(
+              windowsMode: true,
+              error: UserProfileException(
+                'Windows access is restricted to active accounts with the pc_admin role.',
+              ),
+            );
+          }
+          return WindowsShell(profile: profile);
         }
 
         if (profile.name.trim().isEmpty || profile.badge.trim().isEmpty) {
@@ -776,9 +1001,14 @@ class UserProfileException implements Exception {
 }
 
 class ProfileErrorPage extends StatelessWidget {
-  const ProfileErrorPage({super.key, required this.error});
+  const ProfileErrorPage({
+    super.key,
+    required this.error,
+    this.windowsMode = false,
+  });
 
   final Object error;
+  final bool windowsMode;
 
   @override
   Widget build(BuildContext context) {
@@ -790,9 +1020,13 @@ class ProfileErrorPage extends StatelessWidget {
           firebaseError.code == 'PERMISSION_DENIED';
     }
 
-    var message = 'Gagal memuatkan profil pengguna.';
+    var message = windowsMode
+        ? 'Unable to load the Windows user profile.'
+        : 'Gagal memuatkan profil pengguna.';
     if (denied) {
-      message = 'Firestore Security Rules menghalang bacaan profil pengguna.';
+      message = windowsMode
+          ? 'Firestore Security Rules denied access to the Windows user profile.'
+          : 'Firestore Security Rules menghalang bacaan profil pengguna.';
     } else if (error is UserProfileException) {
       message = (error as UserProfileException).message;
     }
@@ -842,6 +1076,8 @@ class FirebaseErrorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isWindows =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     return MaterialApp(
       title: 'Firebase Initialization Error',
       debugShowCheckedModeBanner: false,
@@ -859,10 +1095,12 @@ class FirebaseErrorApp extends StatelessWidget {
               children: [
                 const Icon(Icons.error_outline, size: 48, color: Colors.red),
                 const SizedBox(height: 16),
-                const Text(
-                  'Firebase gagal diinisialisasikan.',
+                Text(
+                  isWindows
+                      ? 'Firebase initialization failed.'
+                      : 'Firebase gagal diinisialisasikan.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 SelectableText(error.toString(), textAlign: TextAlign.center),
@@ -873,4 +1111,54 @@ class FirebaseErrorApp extends StatelessWidget {
       ),
     );
   }
+}
+
+const windowsPcAdminUsername = 'system';
+const windowsPcAdminEmail = 'system@sscdoorguard.local';
+
+String? mapWindowsLoginUsername(String username) {
+  final normalized = username.trim();
+  if (normalized != windowsPcAdminUsername) return null;
+  return windowsPcAdminEmail;
+}
+
+String windowsLoginAuthErrorMessage(FirebaseAuthException error) {
+  switch (error.code) {
+    case 'user-disabled':
+      return 'This Windows account has been disabled.';
+    case 'user-not-found':
+    case 'invalid-credential':
+    case 'wrong-password':
+      return 'Invalid username or password.';
+    case 'too-many-requests':
+      return 'Too many login attempts. Please try again later.';
+    case 'network-request-failed':
+      return 'Network connection failed. Please check your internet connection.';
+    default:
+      return 'Windows login failed. ${error.message ?? error.code}';
+  }
+}
+
+bool isPcAdminProfile(UserProfile profile) {
+  return profile.role.trim().toLowerCase() == 'pc_admin';
+}
+
+bool isAndroidAppShellProfile(UserProfile profile) {
+  return profile.active && !isPcAdminProfile(profile);
+}
+
+bool isWindowsPcAdminProfile(UserProfile profile) {
+  return profile.active && isPcAdminProfile(profile);
+}
+
+bool isUserProfileAuthorized(UserProfile profile) {
+  return isAndroidAppShellProfile(profile);
+}
+
+bool isWindowsUserProfileAuthorized(UserProfile profile) {
+  return isWindowsPcAdminProfile(profile);
+}
+
+bool isAndroidUserProfileAuthorized(UserProfile profile) {
+  return isAndroidAppShellProfile(profile);
 }

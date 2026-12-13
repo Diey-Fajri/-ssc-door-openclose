@@ -1,0 +1,58 @@
+# Proposed Firestore rules additions for SSC DoorGuard Windows pc_admin
+# NOT DEPLOYED. This file does not change the existing rules.
+
+# 1. Profile role helper
+function isPcAdminProfile() {
+  return isActiveProfile() && profile().data.role == 'pc_admin';
+}
+
+# 2. Door management
+# pc_admin may read and generate QR/management views, but must not create, update,
+# or delete door status. Existing fixed-admin rules remain authoritative.
+match /doors/{doorId} {
+  allow get, list: if isAuthorizedUser();
+  allow delete: if isAdmin();
+
+  allow create: if isAdmin();
+
+  allow update: if isAdmin()
+      || (isAuthorizedUser()
+          && validProfileIdentity()
+          && validDoorUpdate(doorId));
+}
+
+# Must be made explicitly role-aware so pc_admin is excluded:
+# (validProfileIdentity() && !isPcAdminProfile() && validDoorUpdate(doorId))
+# The pc_admin role must not be allowed to create or close/open door_history.
+
+# 3. Event history
+match /door_history/{historyId} {
+  allow get, list: if isAuthorizedUser();
+  allow update, delete: if false;
+
+  allow create: if isAuthorizedUser()
+      && validProfileIdentity()
+      && !isPcAdminProfile()
+      && validHistoryCreate(historyId);
+}
+
+# 4. QR generation and printing
+match /door_qr_index/{qrId} {
+  allow get, list: if isAuthorizedUser();
+  allow create, update, delete: if isAdmin();
+}
+
+# 5. User management
+# Creating Auth users cannot be done safely from the Windows client.
+# Implement account creation and role assignment through a separate protected
+# Cloud Function or external authorized provisioning process using Firebase Admin.
+# The desktop app must contain no service-account key or admin credential.
+# The proposed client-profile behavior is read-only unless a dedicated privileged
+# backend validates the pc_admin role and intended operations.
+
+# 6. Admin audit
+match /door_admin_audit/{auditId} {
+  allow read: if isAdmin() || isPcAdminProfile();
+  allow create: if isAdmin();
+  allow update, delete: if false;
+}

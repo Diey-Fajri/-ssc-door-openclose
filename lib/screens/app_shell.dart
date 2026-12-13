@@ -123,10 +123,7 @@ class _AppShellState extends State<AppShell> {
     try {
       final update = await fetchAppUpdate();
       if (!mounted || update == null) return;
-      await prefs.setInt(
-        lastCheckKey,
-        DateTime.now().millisecondsSinceEpoch,
-      );
+      await prefs.setInt(lastCheckKey, DateTime.now().millisecondsSinceEpoch);
       final packageInfo = await PackageInfo.fromPlatform();
       final currentVersion = packageInfo.version.trim();
       if (!mounted || !hasNewerVersion(currentVersion, update)) return;
@@ -228,39 +225,17 @@ class _AppShellState extends State<AppShell> {
     }
 
     try {
-      final directory = await getTemporaryDirectory();
-      final apkPath =
-          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.apk';
-      await Dio().download(update.apkUrl, apkPath);
+      await downloadAndOpenAndroidApk(update);
+    } on AndroidApkUpdateException catch (error) {
       if (!mounted) return;
-      final result = await OpenFilex.open(
-        apkPath,
-        type: 'application/vnd.android.package-archive',
-      );
+      ScaffoldMessenger.of(
+        callerContext,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
+    } catch (error) {
       if (!mounted) return;
-      if (result.type != ResultType.done) {
-        ScaffoldMessenger.of(callerContext).showSnackBar(
-          const SnackBar(
-            content: Text('Unable to open the Android package installer.'),
-          ),
-        );
-      }
-    } on DioException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(callerContext).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Unable to download the APK: ${error.message ?? error.type.name}',
-          ),
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(callerContext).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to download or open the APK update.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        callerContext,
+      ).showSnackBar(SnackBar(content: Text('APK update failed: $error')));
     }
   }
 

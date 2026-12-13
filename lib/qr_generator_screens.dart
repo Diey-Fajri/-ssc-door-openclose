@@ -80,9 +80,10 @@ Set<String> selectAllQrGeneratorDoors(Iterable<DoorModel> shownDoors) {
 }
 
 class QrGeneratorPage extends StatefulWidget {
-  const QrGeneratorPage({super.key, this.onClose});
+  const QrGeneratorPage({super.key, this.onClose, this.windowsPcAdmin = false});
 
   final VoidCallback? onClose;
+  final bool windowsPcAdmin;
 
   @override
   State<QrGeneratorPage> createState() => _QrGeneratorPageState();
@@ -110,7 +111,8 @@ class _QrGeneratorPageState extends State<QrGeneratorPage> {
   }
 
   bool get _isAuthorized =>
-      AdminConfig.isAdminUid(FirebaseAuth.instance.currentUser?.uid ?? '');
+      AdminConfig.isAdminUid(FirebaseAuth.instance.currentUser?.uid ?? '') ||
+      widget.windowsPcAdmin;
 
   Future<void> _refreshFromServer() async {
     try {

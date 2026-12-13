@@ -131,10 +131,7 @@ class _AppShellState extends State<AppShell> {
     try {
       final update = await fetchAppUpdate();
       if (!mounted || update == null) return;
-      await prefs.setInt(
-        lastCheckKey,
-        DateTime.now().millisecondsSinceEpoch,
-      );
+      await prefs.setInt(lastCheckKey, DateTime.now().millisecondsSinceEpoch);
       final packageInfo = await PackageInfo.fromPlatform();
       final currentVersion = packageInfo.version.trim();
       if (!hasNewerVersion(currentVersion, update)) {
@@ -156,12 +153,8 @@ class _AppShellState extends State<AppShell> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Current: ${packageInfo.version}',
-                ),
-                Text(
-                  'Latest: ${update.latestVersion}',
-                ),
+                Text('Current: ${packageInfo.version}'),
+                Text('Latest: ${update.latestVersion}'),
                 if (update.releaseNotes.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(update.releaseNotes),
@@ -179,23 +172,16 @@ class _AppShellState extends State<AppShell> {
                   Navigator.pop(dialogContext);
                   if (Platform.isAndroid) {
                     try {
-                      final directory = await getTemporaryDirectory();
-                      final apkPath =
-                          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.apk';
-                      await Dio().download(update.apkUrl, apkPath);
-                      if (!context.mounted) return;
-                      await OpenFilex.open(
-                        apkPath,
-                        type: 'application/vnd.android.package-archive',
-                      );
-                    } catch (_) {
-                      if (!context.mounted) return;
+                      await downloadAndOpenAndroidApk(update);
+                    } on AndroidApkUpdateException catch (error) {
+                      if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Unable to download or open the APK update.',
-                          ),
-                        ),
+                        SnackBar(content: Text(error.toString())),
+                      );
+                    } catch (error) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('APK update failed: $error')),
                       );
                     }
                   } else {
@@ -307,38 +293,16 @@ class _AppShellState extends State<AppShell> {
     }
 
     try {
-      final directory = await getTemporaryDirectory();
-      final apkPath =
-          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.apk';
-      await Dio().download(update.apkUrl, apkPath);
-      if (!mounted) return;
-      final result = await OpenFilex.open(
-        apkPath,
-        type: 'application/vnd.android.package-archive',
-      );
-      if (!mounted) return;
-      if (result.type != ResultType.done) {
-        ScaffoldMessenger.of(callerContext).showSnackBar(
-          const SnackBar(
-            content: Text('Unable to open the Android package installer.'),
-          ),
-        );
-      }
-    } on DioException catch (error) {
+      await downloadAndOpenAndroidApk(update);
+    } on AndroidApkUpdateException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(callerContext).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Unable to download the APK: ${error.message ?? error.type.name}',
-          ),
-        ),
+        SnackBar(content: Text(error.toString())),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(callerContext).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to download or open the APK update.'),
-        ),
+        SnackBar(content: Text('APK update failed: $error')),
       );
     }
   }
@@ -595,7 +559,7 @@ class HomePage extends StatelessWidget {
                               ),
                             ),
                         ],
-                      ],
+                      },
                     ),
                   ),
                 ]),
@@ -1831,8 +1795,7 @@ class _OpenedDoorTile extends StatelessWidget {
                   children: [
                     Text(
                       door.location.isEmpty ? 'Unnamed door' : door.location,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      softWrap: true,
                       style: const TextStyle(
                         color: Color(0xFF2A3A52),
                         fontWeight: FontWeight.w900,
@@ -1862,9 +1825,8 @@ class _OpenedDoorTile extends StatelessWidget {
                         final name = data?['user_name'] as String? ?? '';
                         if (timestamp is Timestamp) {
                           return Text(
-                            'Opened ${_formatMalaysiaTime(timestamp.toDate())}${name.isEmpty ? '' : ' â€¢ Opening By: $name'}',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            'Opened ${_formatMalaysiaTime(timestamp.toDate())}${name.isEmpty ? '' : ' • Opening By: $name'}',
+                            softWrap: true,
                             style: const TextStyle(
                               color: AppColors.opened,
                               fontWeight: FontWeight.w800,
@@ -1888,7 +1850,6 @@ class _OpenedDoorTile extends StatelessWidget {
               const StatusBadge(status: 'opened', compact: true),
             ],
           ),
-        ),
         ),
       );
   }
@@ -2005,8 +1966,7 @@ class _HomeShortcut extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -2039,7 +1999,8 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
     if (!mounted) return;
     setState(() {
       _packageInfo = info;
-      _detail = 'SSC DoorGuard â€¢ Version ${info.version} (${info.buildNumber})';
+      _detail =
+          'SSC DoorGuard â€¢ Version ${info.version} (${info.buildNumber})';
     });
   }
 
@@ -2096,23 +2057,16 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
                   Navigator.pop(dialogContext);
                   if (Platform.isAndroid) {
                     try {
-                      final directory = await getTemporaryDirectory();
-                      final apkPath =
-                          '${directory.path}${Platform.pathSeparator}ssc_door_openclose_${update.latestVersion}.apk';
-                      await Dio().download(update.apkUrl, apkPath);
-                      if (!context.mounted) return;
-                      await OpenFilex.open(
-                        apkPath,
-                        type: 'application/vnd.android.package-archive',
-                      );
-                    } catch (_) {
-                      if (!context.mounted) return;
+                      await downloadAndOpenAndroidApk(update);
+                    } on AndroidApkUpdateException catch (error) {
+                      if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Unable to download or open the APK update.',
-                          ),
-                        ),
+                        SnackBar(content: Text(error.toString())),
+                      );
+                    } catch (error) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('APK update failed: $error')),
                       );
                     }
                   } else {
@@ -2165,9 +2119,9 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
       final message = error is AppUpdateException
           ? error.message
           : 'Unable to check for app updates.';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 

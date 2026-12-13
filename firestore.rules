@@ -34,6 +34,11 @@ service cloud.firestore {
           && request.auth.uid == '1g9B2LlXKuWwrvQggXg8IBW6qCD3';
     }
 
+    function isPcAdminProfile() {
+      return isActiveProfile()
+          && profile().data.role == 'pc_admin';
+    }
+
     match /users/{uid} {
       allow get: if signedIn() && request.auth.uid == uid && isActiveProfile();
       allow update: if signedIn()
@@ -67,28 +72,59 @@ service cloud.firestore {
       allow list: if isAuthorizedUser();
       allow delete: if false;
 
-      allow create: if isAdmin()
-          && request.resource.data.keys().hasAll([
-            'qr_id', 'door_id', 'location', 'zone', 'location_type',
-            'level', 'door_group', 'status', 'active', 'imported_at',
-            'last_admin_audit_id'
-          ])
-          && request.resource.data.qr_id is string
-          && request.resource.data.door_id is string
-          && request.resource.data.location is string
-          && request.resource.data.zone is string
-          && request.resource.data.location_type in ['mall', 'hyper']
-          && request.resource.data.level is string
-          && request.resource.data.door_group is string
-          && request.resource.data.status == 'closed'
-          && request.resource.data.active is bool
-          && request.resource.data.last_admin_audit_id is string
-          && !exists(/databases/$(database)/documents/door_qr_index/$(request.resource.data.qr_id));
+      allow create: if
+          (
+            isAdmin()
+            && request.resource.data.keys().hasAll([
+              'qr_id', 'door_id', 'location', 'zone', 'location_type',
+              'level', 'door_group', 'status', 'active', 'imported_at',
+              'last_admin_audit_id'
+            ])
+            && request.resource.data.qr_id is string
+            && request.resource.data.door_id is string
+            && request.resource.data.location is string
+            && request.resource.data.zone is string
+            && request.resource.data.location_type in ['mall', 'hyper']
+            && request.resource.data.level is string
+            && request.resource.data.door_group is string
+            && request.resource.data.status == 'closed'
+            && request.resource.data.active is bool
+            && request.resource.data.last_admin_audit_id is string
+            && !exists(/databases/$(database)/documents/door_qr_index/$(request.resource.data.qr_id))
+          )
+          ||
+          (
+            isPcAdminProfile()
+            && request.resource.data.keys().hasAll([
+              'qr_id', 'door_id', 'location', 'zone', 'location_type',
+              'level', 'door_group', 'status', 'active', 'imported_at',
+              'last_admin_audit_id'
+            ])
+            && request.resource.data.qr_id is string
+            && request.resource.data.door_id is string
+            && request.resource.data.location is string
+            && request.resource.data.zone is string
+            && request.resource.data.location_type in ['mall', 'hyper']
+            && request.resource.data.level is string
+            && request.resource.data.door_group is string
+            && request.resource.data.status == 'closed'
+            && request.resource.data.active is bool
+            && request.resource.data.last_admin_audit_id is string
+            && !exists(/databases/$(database)/documents/door_qr_index/$(request.resource.data.qr_id))
+            && existsAfter(/databases/$(database)/documents/door_admin_audit/$(request.resource.data.last_admin_audit_id))
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(request.resource.data.last_admin_audit_id)).data.admin_uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(request.resource.data.last_admin_audit_id)).data.action == 'create_door'
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(request.resource.data.last_admin_audit_id)).data.door_id == doorId
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(request.resource.data.last_admin_audit_id)).data.qr_id == request.resource.data.qr_id
+          );
 
       allow update: if
-          (validProfileIdentity() && validDoorUpdate(doorId))
+          (validProfileIdentity()
+              && !isPcAdminProfile()
+              && validDoorUpdate(doorId))
           ||
-          (isAdmin() && validAdminDoorUpdate(doorId));
+          ((isAdmin() || isPcAdminProfile())
+              && validAdminDoorUpdate(doorId));
 
       function validAdminDoorUpdate(doorId) {
         let auditId = request.resource.data.last_admin_audit_id;
@@ -182,6 +218,7 @@ service cloud.firestore {
 
       allow create: if
           validProfileIdentity()
+          && !isPcAdminProfile()
           && validHistoryCreate(historyId);
 
       function validHistoryCreate(historyId) {
@@ -255,27 +292,84 @@ service cloud.firestore {
 
     match /door_qr_index/{qrId} {
       allow get, list: if isAuthorizedUser();
-      allow delete: if isAdmin();
 
-      allow create: if isAdmin()
-          && request.resource.data.keys().hasOnly(['door_id', 'qr_id', 'active'])
-          && request.resource.data.keys().hasAll(['door_id', 'qr_id', 'active'])
-          && request.resource.data.qr_id == qrId
-          && request.resource.data.door_id is string
-          && request.resource.data.active is bool;
+      allow delete: if
+          isAdmin()
+          ||
+          (
+            isPcAdminProfile()
+            && resource.data.door_id is string
+            && existsAfter(/databases/$(database)/documents/doors/$(resource.data.door_id))
+            && !existsAfter(/databases/$(database)/documents/door_qr_index/$(qrId))
+            && getAfter(/databases/$(database)/documents/doors/$(resource.data.door_id)).data.last_admin_audit_id is string
+            && existsAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(resource.data.door_id)).data.last_admin_audit_id))
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(resource.data.door_id)).data.last_admin_audit_id)).data.admin_uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(resource.data.door_id)).data.last_admin_audit_id)).data.action == 'update_door'
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(resource.data.door_id)).data.last_admin_audit_id)).data.door_id == resource.data.door_id
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(resource.data.door_id)).data.last_admin_audit_id)).data.qr_id == getAfter(/databases/$(database)/documents/doors/$(resource.data.door_id)).data.qr_id
+            && getAfter(/databases/$(database)/documents/doors/$(resource.data.door_id)).data.qr_id != qrId
+          );
 
-      allow update: if isAdmin()
-          && request.resource.data.keys().hasOnly(['door_id', 'qr_id', 'active'])
-          && request.resource.data.qr_id == qrId
-          && request.resource.data.door_id is string
-          && request.resource.data.active is bool;
+      allow create: if
+          (
+            isAdmin()
+            && request.resource.data.keys().hasOnly(['door_id', 'qr_id', 'active'])
+            && request.resource.data.keys().hasAll(['door_id', 'qr_id', 'active'])
+            && request.resource.data.qr_id == qrId
+            && request.resource.data.door_id is string
+            && request.resource.data.active is bool
+          )
+          ||
+          (
+            isPcAdminProfile()
+            && request.resource.data.keys().hasOnly(['door_id', 'qr_id', 'active'])
+            && request.resource.data.keys().hasAll(['door_id', 'qr_id', 'active'])
+            && request.resource.data.qr_id == qrId
+            && request.resource.data.door_id is string
+            && request.resource.data.active is bool
+            && existsAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id))
+            && getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.qr_id == qrId
+            && getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.active == request.resource.data.active
+            && getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id is string
+            && existsAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id))
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id)).data.admin_uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id)).data.action in ['create_door', 'update_door']
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id)).data.door_id == request.resource.data.door_id
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id)).data.qr_id == qrId
+          );
+
+      allow update: if
+          (
+            isAdmin()
+            && request.resource.data.keys().hasOnly(['door_id', 'qr_id', 'active'])
+            && request.resource.data.qr_id == qrId
+            && request.resource.data.door_id is string
+            && request.resource.data.active is bool
+          )
+          ||
+          (
+            isPcAdminProfile()
+            && request.resource.data.keys().hasOnly(['door_id', 'qr_id', 'active'])
+            && request.resource.data.qr_id == qrId
+            && request.resource.data.door_id is string
+            && request.resource.data.active is bool
+            && existsAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id))
+            && getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.qr_id == qrId
+            && getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.active == request.resource.data.active
+            && getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id is string
+            && existsAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id))
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id)).data.admin_uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id)).data.action == 'update_door'
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id)).data.door_id == request.resource.data.door_id
+            && getAfter(/databases/$(database)/documents/door_admin_audit/$(getAfter(/databases/$(database)/documents/doors/$(request.resource.data.door_id)).data.last_admin_audit_id)).data.qr_id == qrId
+          );
     }
 
     match /door_admin_audit/{auditId} {
-      allow read: if isAdmin();
+      allow read: if isAdmin() || isPcAdminProfile();
       allow update, delete: if false;
 
-      allow create: if isAdmin()
+      allow create: if (isAdmin() || isPcAdminProfile())
           && request.resource.data.keys().hasAll([
             'admin_uid', 'timestamp', 'action',
             'door_id', 'qr_id', 'changed_fields'
