@@ -175,9 +175,9 @@ class _AppShellState extends State<AppShell> {
                       await downloadAndOpenAndroidApk(update);
                     } on AndroidApkUpdateException catch (error) {
                       if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(error.toString())),
-                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text(error.toString())));
                     } catch (error) {
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -296,14 +296,14 @@ class _AppShellState extends State<AppShell> {
       await downloadAndOpenAndroidApk(update);
     } on AndroidApkUpdateException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(callerContext).showSnackBar(
-        SnackBar(content: Text(error.toString())),
-      );
+      ScaffoldMessenger.of(
+        callerContext,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(callerContext).showSnackBar(
-        SnackBar(content: Text('APK update failed: $error')),
-      );
+      ScaffoldMessenger.of(
+        callerContext,
+      ).showSnackBar(SnackBar(content: Text('APK update failed: $error')));
     }
   }
 }
@@ -559,7 +559,7 @@ class HomePage extends StatelessWidget {
                               ),
                             ),
                         ],
-                      },
+                      ],
                     ),
                   ),
                 ]),
@@ -1851,7 +1851,8 @@ class _OpenedDoorTile extends StatelessWidget {
             ],
           ),
         ),
-      );
+      ),
+    );
   }
 }
 
@@ -1966,7 +1967,8 @@ class _HomeShortcut extends StatelessWidget {
             ),
           ),
         ),
-      );
+      ),
+    );
   }
 }
 
@@ -2060,9 +2062,9 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
                       await downloadAndOpenAndroidApk(update);
                     } on AndroidApkUpdateException catch (error) {
                       if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(error.toString())),
-                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text(error.toString())));
                     } catch (error) {
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(

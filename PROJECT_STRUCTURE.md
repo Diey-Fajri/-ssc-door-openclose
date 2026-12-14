@@ -18,7 +18,6 @@
 - `lib/screens/auth/auth_gate.dart`: compatibility export for `AuthGate`.
 - `lib/screens/auth/login_page.dart`: compatibility export for `LoginPage`.
 - `lib/screens/auth/profile_gate.dart`: compatibility export for `ProfileGate`.
-- `lib/screens/auth/user_setup_page.dart`: compatibility export for `UserSetupPage`.
 - `lib/screens/auth/profile_error_page.dart`: compatibility export for `ProfileErrorPage`.
 
 ### Admin

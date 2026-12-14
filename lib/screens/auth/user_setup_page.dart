@@ -1,1 +1,1 @@
-export '../../main.dart' show UserSetupPage;
+// This file is intentionally left blank to remove the Setup User compatibility export.
