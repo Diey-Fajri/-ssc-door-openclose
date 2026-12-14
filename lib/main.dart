@@ -268,7 +268,7 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           const SizedBox(height: 10),
                           const Text(
-                            'Monitor   Ã¢â‚¬Â¢   Scan   Ã¢â‚¬Â¢   Track',
+                            'Monitor   •   Scan   •   Track',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Color(0xFFBCC7DB),
@@ -726,6 +726,15 @@ class ProfileGate extends StatelessWidget {
           );
         }
 
+        if (isAndroid && !profile.hasValidRole) {
+          return const ProfileErrorPage(
+            windowsMode: false,
+            error: UserProfileException(
+              'This account has a missing or invalid application role. Access has been denied.',
+            ),
+          );
+        }
+
         if (isWindows) {
           if (!isWindowsPcAdminProfile(profile)) {
             return const ProfileErrorPage(
@@ -897,7 +906,7 @@ bool isPcAdminProfile(UserProfile profile) {
 }
 
 bool isAndroidAppShellProfile(UserProfile profile) {
-  return profile.active && !isPcAdminProfile(profile);
+  return profile.active && profile.isStandardAdminRole;
 }
 
 bool isWindowsPcAdminProfile(UserProfile profile) {

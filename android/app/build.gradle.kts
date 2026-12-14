@@ -2,6 +2,9 @@ import java.util.Properties
 import java.io.FileInputStream
 
 val releaseSigningPropertiesFile = File(System.getProperty("user.home"), ".ssc_door_openclose/release-signing.properties")
+val releaseKeystoreFile = File(System.getProperty("user.home"), ".ssc_door_openclose/ssc-door-openclose-release.jks")
+require(releaseSigningPropertiesFile.exists()) { "Production release signing properties are missing: ${releaseSigningPropertiesFile.absolutePath}" }
+require(releaseKeystoreFile.exists()) { "Production release keystore is missing: ${releaseKeystoreFile.absolutePath}" }
 val releaseSigningProperties = Properties()
 if (releaseSigningPropertiesFile.exists()) {
     releaseSigningProperties.load(FileInputStream(releaseSigningPropertiesFile))
@@ -39,22 +42,23 @@ android {
 
     signingConfigs {
         create("release") {
-            if (releaseSigningPropertiesFile.exists()) {
-                storeFile = File(System.getProperty("user.home"), ".ssc_door_openclose/ssc-door-openclose-release.jks")
-                storePassword = releaseSigningProperties.getProperty("storePassword")
-                keyAlias = releaseSigningProperties.getProperty("keyAlias")
-                keyPassword = releaseSigningProperties.getProperty("keyPassword")
-            }
+            val releaseStorePassword = releaseSigningProperties.getProperty("storePassword")
+                ?: throw GradleException("Production release signing property 'storePassword' is missing")
+            val releaseKeyAlias = releaseSigningProperties.getProperty("keyAlias")
+                ?: throw GradleException("Production release signing property 'keyAlias' is missing")
+            val releaseKeyPassword = releaseSigningProperties.getProperty("keyPassword")
+                ?: throw GradleException("Production release signing property 'keyPassword' is missing")
+
+            storeFile = releaseKeystoreFile
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (releaseSigningPropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

@@ -531,7 +531,7 @@ class _AdminDoorCard extends StatelessWidget {
               ),
               const SizedBox(height: 5),
               Text(
-                '${door.effectiveLocationType.toUpperCase()}  â€¢  ${door.level.isEmpty ? 'No level' : door.level}',
+                '${door.effectiveLocationType.toUpperCase()}  •  ${door.level.isEmpty ? 'No level' : door.level}',
                 style: const TextStyle(color: AppColors.muted, fontSize: 12),
               ),
               const SizedBox(height: 7),

@@ -1,16 +1,11 @@
 // This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ssc_door_openclose/app_theme.dart';
 import 'package:ssc_door_openclose/main.dart';
+import 'package:ssc_door_openclose/models/user_profile.dart' as role_model;
 import 'package:ssc_door_openclose/user_profile.dart';
 
 void main() {
@@ -21,7 +16,6 @@ void main() {
         home: const Scaffold(body: Center(child: Text('SSC Door OpenClose'))),
       ),
     );
-
     expect(find.text('SSC Door OpenClose'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -96,12 +90,12 @@ void main() {
     expect(isWindowsPcAdminProfile(profile), isFalse);
   });
 
-  test('Windows accounts without pc_admin role are denied', () {
+  test('Standard admin accounts are denied on Windows', () {
     const profile = UserProfile(
-      uid: 'staff',
-      name: 'Staff',
-      badge: 'S001',
-      role: 'staff',
+      uid: 'admin-user',
+      name: 'Administrator',
+      badge: 'A001',
+      role: 'admin',
       active: true,
       createdAt: null,
     );
@@ -136,35 +130,59 @@ void main() {
     const profile = UserProfile(
       uid: 'inactive',
       name: 'Inactive User',
-      badge: 'S001',
-      role: 'staff',
+      badge: 'I001',
+      role: 'admin',
       active: false,
       createdAt: null,
     );
     expect(isAndroidUserProfileAuthorized(profile), isFalse);
   });
 
-  test('Normal active Android user is allowed', () {
+  test('Normal active Android admin is allowed', () {
     const profile = UserProfile(
-      uid: 'staff',
-      name: 'Staff User',
-      badge: 'S001',
-      role: 'staff',
+      uid: 'admin-user',
+      name: 'Administrator',
+      badge: 'A001',
+      role: 'admin',
       active: true,
       createdAt: null,
     );
     expect(isAndroidUserProfileAuthorized(profile), isTrue);
   });
 
-  test('Normal active user on Windows is denied', () {
+  test('Missing role is denied on Android and Windows', () {
     const profile = UserProfile(
-      uid: 'staff',
-      name: 'Staff User',
-      badge: 'S001',
-      role: 'staff',
+      uid: 'missing-role',
+      name: 'Missing Role',
+      badge: 'M001',
+      role: '',
       active: true,
       createdAt: null,
     );
+    expect(isAndroidUserProfileAuthorized(profile), isFalse);
     expect(isWindowsUserProfileAuthorized(profile), isFalse);
+  });
+
+  test('Invalid role is denied on Android and Windows', () {
+    const profile = UserProfile(
+      uid: 'invalid-role',
+      name: 'Invalid Role',
+      badge: 'I002',
+      role: 'invalid-role',
+      active: true,
+      createdAt: null,
+    );
+    expect(isAndroidUserProfileAuthorized(profile), isFalse);
+    expect(isWindowsUserProfileAuthorized(profile), isFalse);
+  });
+
+  test('Legacy staff and leader roles normalize to admin', () {
+    expect(role_model.normalizeApplicationRole('staff'), 'admin');
+    expect(role_model.normalizeApplicationRole('leader'), 'admin');
+  });
+
+  test('Missing and unknown roles normalize explicitly to empty', () {
+    expect(role_model.normalizeApplicationRole(null), '');
+    expect(role_model.normalizeApplicationRole('unknown'), '');
   });
 }

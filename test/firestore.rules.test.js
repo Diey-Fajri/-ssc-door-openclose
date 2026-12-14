@@ -30,16 +30,16 @@ beforeEach(async function () {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, 'users/staff1'), {
-      name: 'Staff One', badge: 'S001', role: 'staff', active: true,
+      name: 'Staff One', badge: 'S001', role: 'admin', active: true,
     });
     await setDoc(doc(db, 'users/staff2'), {
-      name: 'Staff Two', badge: 'S002', role: 'staff', active: true,
+      name: 'Staff Two', badge: 'S002', role: 'admin', active: true,
     });
     await setDoc(doc(db, 'users/leader1'), {
-      name: 'Leader One', badge: 'L001', role: 'leader', active: true,
+      name: 'Leader One', badge: 'L001', role: 'admin', active: true,
     });
     await setDoc(doc(db, 'users/inactive1'), {
-      name: 'Inactive User', badge: 'I001', role: 'staff', active: false,
+      name: 'Inactive User', badge: 'I001', role: 'admin', active: false,
     });
     await setDoc(doc(db, 'doors/SSC-D0001'), {
       qr_id: 'SSC-D0001', door_id: 'D0001', location: 'Lobby',
@@ -62,7 +62,7 @@ describe('User profiles', function () {
   it('Unauthenticated cannot read or write profiles', async function () {
     const db = testEnv.unauthenticatedContext().firestore();
     await assertFails(getDoc(doc(db, 'users/staff1')));
-    await assertFails(setDoc(doc(db, 'users/staff1'), { role: 'leader' }));
+    await assertFails(setDoc(doc(db, 'users/staff1'), { role: 'invalid-role' }));
   });
 
   it('User can read own profile', async function () {
@@ -72,19 +72,19 @@ describe('User profiles', function () {
 
   it('User cannot modify own role or active status', async function () {
     const db = testEnv.authenticatedContext('staff1').firestore();
-    await assertFails(updateDoc(doc(db, 'users/staff1'), { role: 'leader' }));
+    await assertFails(updateDoc(doc(db, 'users/staff1'), { role: 'invalid-role' }));
     await assertFails(updateDoc(doc(db, 'users/staff1'), { active: false }));
   });
 
-  it('Staff cannot read other profiles', async function () {
+  it('Admin cannot read another profile', async function () {
     const db = testEnv.authenticatedContext('staff1').firestore();
     await assertFails(getDoc(doc(db, 'users/staff2')));
   });
 
-  it('User can complete own name and badge setup', async function () {
+  it('Legacy identity branch permits initial name and badge values', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), 'users/setup1'), {
-        role: 'staff', active: true,
+        role: 'admin', active: true,
       });
     });
 
@@ -94,10 +94,10 @@ describe('User profiles', function () {
     }));
   });
 
-  it('User cannot change role or active status during setup', async function () {
+  it('User cannot change role or active status', async function () {
     const db = testEnv.authenticatedContext('staff1').firestore();
     await assertFails(updateDoc(doc(db, 'users/staff1'), {
-      name: 'Staff One', badge: 'S001', role: 'admin',
+      name: 'Staff One', badge: 'S001', role: 'invalid-role',
     }));
     await assertFails(updateDoc(doc(db, 'users/staff1'), {
       name: 'Staff One', badge: 'S001', active: false,
@@ -195,7 +195,7 @@ describe('Doors', function () {
   it('Active profile missing name or badge cannot perform door transaction', async function () {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), 'users/incomplete1'), {
-        role: 'staff', active: true,
+        role: 'admin', active: true,
       });
     });
 
@@ -589,7 +589,7 @@ describe('PC Admin functions', function () {
     }));
   });
 
-  it('Normal staff can still open and close doors', async function () {
+  it('Normal admin can still open and close doors', async function () {
     const db = testEnv.authenticatedContext('staff1').firestore();
 
     await assertSucceeds(runTransaction(db, async (transaction) => {

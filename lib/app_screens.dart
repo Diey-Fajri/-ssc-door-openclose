@@ -49,12 +49,10 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final isAdmin = AdminConfig.isAdminUid(uid);
-    final role = widget.profile.role.trim().toLowerCase();
-    final canMonitor = isAdmin || role == 'leader' || role == 'admin';
 
     final pages = <Widget>[
       HomePage(profile: widget.profile),
-      if (canMonitor) EventLogPage(profile: widget.profile),
+      if (isAdmin) EventLogPage(profile: widget.profile),
       QrScannerPage(
         profile: widget.profile,
         active: _index == 2,
@@ -71,7 +69,7 @@ class _AppShellState extends State<AppShell> {
         label: 'Home',
         color: Color(0xFF6688C2),
       ),
-      if (canMonitor)
+      if (isAdmin)
         const _ModernNavItem(
           icon: Icons.event_note_outlined,
           selectedIcon: Icons.event_note_rounded,
@@ -1825,7 +1823,7 @@ class _OpenedDoorTile extends StatelessWidget {
                         final name = data?['user_name'] as String? ?? '';
                         if (timestamp is Timestamp) {
                           return Text(
-                            'Opened ${_formatMalaysiaTime(timestamp.toDate())}${name.isEmpty ? '' : ' • Opening By: $name'}',
+                            'Opened ${_formatMalaysiaTime(timestamp.toDate())}${name.isEmpty ? '' : ' Opening By: $name'}',
                             softWrap: true,
                             style: const TextStyle(
                               color: AppColors.opened,
@@ -1987,7 +1985,7 @@ class _AboutAppMenu extends StatefulWidget {
 }
 
 class _AboutAppMenuState extends State<_AboutAppMenu> {
-  String _detail = 'Checking versionÃ¢â‚¬Â¦';
+  String _detail = 'Checking version...';
   PackageInfo? _packageInfo;
 
   @override
@@ -2002,7 +2000,7 @@ class _AboutAppMenuState extends State<_AboutAppMenu> {
     setState(() {
       _packageInfo = info;
       _detail =
-          'SSC DoorGuard â€¢ Version ${info.version} (${info.buildNumber})';
+          'SSC DoorGuard Version ${info.version} (${info.buildNumber})';
     });
   }
 

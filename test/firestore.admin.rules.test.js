@@ -40,10 +40,7 @@ beforeEach(async function () {
       name: 'Admin One', badge: 'A001', role: 'admin', active: true,
     });
     await setDoc(doc(db, 'users/user1'), {
-      name: 'User One', badge: 'U001', role: 'staff', active: true,
-    });
-    await setDoc(doc(db, 'users/inactive1'), {
-      name: 'Inactive User', badge: 'I001', role: 'staff', active: false,
+      name: 'User One', badge: 'U001', role: 'admin', active: true,
     });
     await setDoc(doc(db, 'doors/SSC-D0001'), {
       qr_id: 'SSC-D0001', door_id: 'D0001', location: 'Lobby',

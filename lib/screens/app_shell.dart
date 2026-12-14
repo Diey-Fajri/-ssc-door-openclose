@@ -43,7 +43,7 @@ class _AppShellState extends State<AppShell> {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final isAdmin = AdminConfig.isAdminUid(uid);
     final role = widget.profile.role.trim().toLowerCase();
-    final canMonitor = isAdmin || role == 'leader' || role == 'admin';
+    final canMonitor = isAdmin || role == 'admin';
 
     final pages = <Widget>[
       HomePage(profile: widget.profile),
@@ -359,8 +359,8 @@ class _ModernBottomNavigationBar extends StatelessWidget {
                               ? items[i].color
                               : AppColors.muted,
                           fontWeight: i == selectedIndex
-                              ? FontWeight.w900
-                              : FontWeight.w700,
+                              ? FontWeight.w800
+                              : FontWeight.w600,
                         ),
                       ),
                     ],
